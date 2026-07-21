@@ -1,0 +1,40 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mahem
+      POSTGRES_PASSWORD: mahem
+      POSTGRES_DB: mahem
+    ports:
+      - '5433:5432'
+    volumes:
+      - mahem_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mahem']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Overrides the .env value so the app reaches Postgres over the
+      # internal compose network instead of the host-mapped 5433 port.
+      DATABASE_URL: postgresql://mahem:mahem@postgres:5432/mahem?schema=public
+    ports:
+      - '3000:3000'
+    volumes:
+      - mahem_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  mahem_postgres_data:
+  mahem_uploads:

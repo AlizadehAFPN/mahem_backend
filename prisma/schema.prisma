@@ -1,0 +1,465 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum CategoryType {
+  GENERAL
+  JOB
+}
+
+enum ListingStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// Store/Job/StoreOffer listings require a fee; there is no payment gateway
+// integration yet, so payment is confirmed manually by an admin after
+// receiving a bank transfer (see admin confirm-payment endpoints).
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
+enum ReportCategory {
+  CATEGORY_PROBLEM
+  CONTENT_PROBLEM
+  PRICE_PROBLEM
+  CALL_INFO_PROBLEM
+  EXISTENCY_PROBLEM
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWED
+  DISMISSED
+}
+
+enum NotificationType {
+  ADVERTISEMENT_APPROVED
+  ADVERTISEMENT_REJECTED
+  STORE_APPROVED
+  STORE_REJECTED
+  JOB_APPROVED
+  JOB_REJECTED
+  STORE_OFFER_APPROVED
+  STORE_OFFER_REJECTED
+  PAYMENT_CONFIRMED
+  REPORT_REVIEWED
+  NEW_CHAT_MESSAGE
+}
+
+model User {
+  id        String   @id @default(uuid())
+  mobile    String   @unique
+  username  String?
+  avatar    String?
+  sex       Sex      @default(UNKNOWN)
+  role      Role     @default(USER)
+  cityId    String?
+  city      City?    @relation(fields: [cityId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  refreshTokens  RefreshToken[]
+  advertisements Advertisement[]
+  stores         Store[]
+  jobs           Job[]
+  bookmarks      Bookmark[]
+  storeOffers    StoreOffer[]
+  reports        Report[]
+  notifications  Notification[]
+
+  reviewedAdvertisements Advertisement[] @relation("AdvertisementReviewedBy")
+  reviewedStores         Store[]         @relation("StoreReviewedBy")
+  reviewedJobs           Job[]           @relation("JobReviewedBy")
+  reviewedStoreOffers    StoreOffer[]    @relation("StoreOfferReviewedBy")
+
+  paymentConfirmedStores      Store[]      @relation("StorePaymentConfirmedBy")
+  paymentConfirmedJobs        Job[]        @relation("JobPaymentConfirmedBy")
+  paymentConfirmedStoreOffers StoreOffer[] @relation("StoreOfferPaymentConfirmedBy")
+
+  conversationsAsBuyer  Conversation[] @relation("ConversationsAsBuyer")
+  conversationsAsSeller Conversation[] @relation("ConversationsAsSeller")
+  sentMessages          Message[]
+
+  @@index([cityId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model OtpCode {
+  id         String    @id @default(uuid())
+  mobile     String
+  code       String
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([mobile])
+}
+
+model City {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+
+  users          User[]
+  advertisements Advertisement[]
+  stores         Store[]
+  jobs           Job[]
+  storeOffers    StoreOffer[]
+  banners        Banner[]
+  splashScreens  SplashScreen[]
+}
+
+model Category {
+  id       String       @id @default(uuid())
+  name     String
+  slug     String       @unique
+  icon     String?
+  type     CategoryType @default(GENERAL)
+  parentId String?
+  parent   Category?    @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children Category[]   @relation("CategoryToCategory")
+
+  advertisements Advertisement[]
+  stores         Store[]
+  jobs           Job[]
+
+  @@index([parentId])
+  @@index([type])
+}
+
+model Banner {
+  id        String   @id @default(uuid())
+  imageUrl  String
+  link      String?
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  cityId String
+  city   City   @relation(fields: [cityId], references: [id])
+
+  @@index([cityId])
+}
+
+// One splash/loading screen image per city; if none is configured for a
+// city the client falls back to its bundled default image.
+model SplashScreen {
+  id        String   @id @default(uuid())
+  cityId    String   @unique
+  city      City     @relation(fields: [cityId], references: [id])
+  imageUrl  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Advertisement {
+  id              String         @id @default(uuid())
+  title           String
+  description     String
+  price           Decimal?       @db.Decimal(14, 2)
+  images          String[]
+  lat             Float?
+  lng             Float?
+  status          ListingStatus  @default(ACTIVE)
+  viewsCount      Int            @default(0)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  contactInfo String?
+  // Category-specific extra fields (e.g. brand/year/mileage for vehicles,
+  // area/floor/elevator/parking for real estate) that don't warrant their
+  // own columns since they vary per category.
+  attributes  Json?
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  cityId     String
+  city       City     @relation(fields: [cityId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("AdvertisementReviewedBy", fields: [reviewedById], references: [id])
+
+  bookmarks     Bookmark[]
+  reports       Report[]
+  conversations Conversation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([cityId])
+  @@index([userId])
+  @@index([status])
+  @@index([approvalStatus])
+}
+
+model Store {
+  id              String         @id @default(uuid())
+  name            String
+  description     String?
+  address         String?
+  phone           String?
+  images          String[]
+  status          ListingStatus  @default(ACTIVE)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  paymentStatus      PaymentStatus @default(PENDING)
+  paymentConfirmedAt DateTime?
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  cityId     String
+  city       City     @relation(fields: [cityId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("StoreReviewedBy", fields: [reviewedById], references: [id])
+
+  paymentConfirmedById String?
+  paymentConfirmedBy   User?   @relation("StorePaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
+
+  offers StoreOffer[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([cityId])
+  @@index([userId])
+  @@index([approvalStatus])
+  @@index([paymentStatus])
+}
+
+model Job {
+  id              String         @id @default(uuid())
+  title           String
+  description     String
+  salary          Decimal?       @db.Decimal(14, 2)
+  status          ListingStatus  @default(ACTIVE)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  manager      String?
+  phone        String?
+  registerCode String?
+  mobile       String?
+  fax          String?
+  address      String?
+  telegram     String?
+  instagram    String?
+  email        String?
+  banner       String?
+  logo         String?
+
+  paymentStatus      PaymentStatus @default(PENDING)
+  paymentConfirmedAt DateTime?
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  cityId     String
+  city       City     @relation(fields: [cityId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("JobReviewedBy", fields: [reviewedById], references: [id])
+
+  paymentConfirmedById String?
+  paymentConfirmedBy   User?   @relation("JobPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([categoryId])
+  @@index([cityId])
+  @@index([userId])
+  @@index([approvalStatus])
+  @@index([paymentStatus])
+}
+
+model Bookmark {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  advertisementId String
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  createdAt       DateTime      @default(now())
+
+  @@unique([userId, advertisementId])
+}
+
+// A discount ad belonging to a Store (the "تخفیف‌یاب" flow) — same
+// moderation + payment shape as Advertisement/Job/Store.
+model StoreOffer {
+  id              String         @id @default(uuid())
+  title           String
+  description     String?
+  discountPercent Int?
+  originalPrice   Decimal?       @db.Decimal(14, 2)
+  images          String[]
+  contactInfo     String?
+  expiresAt       DateTime?
+  status          ListingStatus  @default(ACTIVE)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  reviewedAt      DateTime?
+
+  paymentStatus      PaymentStatus @default(PENDING)
+  paymentConfirmedAt DateTime?
+
+  storeId String
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  cityId  String
+  city    City   @relation(fields: [cityId], references: [id])
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  reviewedById String?
+  reviewedBy   User?   @relation("StoreOfferReviewedBy", fields: [reviewedById], references: [id])
+
+  paymentConfirmedById String?
+  paymentConfirmedBy   User?   @relation("StoreOfferPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([storeId])
+  @@index([cityId])
+  @@index([userId])
+  @@index([approvalStatus])
+  @@index([paymentStatus])
+}
+
+// A user's complaint about an advertisement ("گزارش مشکل آگهی").
+model Report {
+  id              String         @id @default(uuid())
+  category        ReportCategory
+  phone           String?
+  email           String?
+  description     String?
+  status          ReportStatus   @default(PENDING)
+  createdAt       DateTime       @default(now())
+
+  advertisementId String
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  reporterId      String
+  reporter        User          @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@index([advertisementId])
+  @@index([status])
+}
+
+// In-app notification, delivered live over the chat Socket.IO gateway
+// (room `user:{userId}`) and readable via GET /notifications/me.
+model Notification {
+  id         String           @id @default(uuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  body       String
+  entityType String?
+  entityId   String?
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  @@index([userId])
+  @@index([userId, isRead])
+}
+
+// One conversation per (advertisement, buyer) pair; the seller is the ad's
+// owner. Real-time delivery via ChatGateway, history via REST.
+model Conversation {
+  id              String   @id @default(uuid())
+  advertisementId String
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  buyerId         String
+  buyer           User     @relation("ConversationsAsBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId        String
+  seller          User     @relation("ConversationsAsSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+
+  messages      Message[]
+  lastMessageAt DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@unique([advertisementId, buyerId])
+  @@index([sellerId])
+  @@index([buyerId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  text           String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+}
+
+// Admin-manageable single-select option lists used by the ad-creation forms
+// (car brand/model, chassis type, floor, etc.) — groupKey is the form field
+// name (e.g. "brand", "chassi", "floor"); values are looked up by groupKey
+// and stored on the Advertisement as plain label strings, never as an index,
+// so reordering/adding/removing options never invalidates existing ads.
+model AttributeOption {
+  id        String   @id @default(uuid())
+  groupKey  String
+  label     String
+  order     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@unique([groupKey, label])
+  @@index([groupKey])
+}
