@@ -320,7 +320,8 @@ async function main() {
   // app's real data, not merged with prior placeholder seeds — listings and
   // users' city references are cleared first since both tables are FKs.
   // Deleted in FK-dependency order: messages/conversations and reports
-  // reference advertisements, store offers reference stores.
+  // reference advertisements, store offers reference stores, banners and
+  // splash screens reference cities directly.
   await prisma.message.deleteMany();
   await prisma.conversation.deleteMany();
   await prisma.report.deleteMany();
@@ -329,6 +330,8 @@ async function main() {
   await prisma.advertisement.deleteMany();
   await prisma.store.deleteMany();
   await prisma.job.deleteMany();
+  await prisma.banner.deleteMany();
+  await prisma.splashScreen.deleteMany();
   await prisma.user.updateMany({ data: { cityId: null } });
   await prisma.category.deleteMany();
   await prisma.city.deleteMany();
