@@ -52,13 +52,16 @@ export class JobsService {
     });
   }
 
+  // Public visibility only requires admin approval — unlike stores/store
+  // offers, job listings aren't gated behind a separate payment
+  // confirmation (paymentStatus is still tracked and admin-confirmable for
+  // bookkeeping, it just no longer blocks a listing from showing up).
   async findAll(query: FindJobsDto) {
     return this.paginate(
       {
         ...this.buildWhere(query),
         status: ListingStatus.ACTIVE,
         approvalStatus: ApprovalStatus.APPROVED,
-        paymentStatus: PaymentStatus.PAID,
       },
       query,
     );
