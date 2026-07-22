@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsInt,
@@ -40,6 +41,19 @@ export class FindAdvertisementsDto {
   @IsOptional()
   @IsUUID()
   excludeParentCategoryId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Matches advertisements whose category is any of these ids — comma-separated in the query string. For browsing an entire multi-level branch at once (e.g. every leaf category under املاک), since ads are only ever tagged with leaf categories, never an intermediate one.',
+    type: [String],
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.split(',').filter(Boolean) : value,
+  )
+  @IsArray()
+  @IsUUID('4', { each: true })
+  categoryIds?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()
