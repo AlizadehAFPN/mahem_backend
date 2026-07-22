@@ -250,6 +250,9 @@ export class AdvertisementsService {
       ...(query.parentCategoryId
         ? { category: { parentId: query.parentCategoryId } }
         : {}),
+      ...(query.excludeParentCategoryId
+        ? { category: { parentId: { not: query.excludeParentCategoryId } } }
+        : {}),
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.minPrice !== undefined || query.maxPrice !== undefined
