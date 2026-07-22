@@ -41,6 +41,18 @@ export class UpdateStoreDto {
   @IsUrl({ require_tld: false }, { each: true })
   images?: string[];
 
+  @ApiPropertyOptional({ description: 'Square storefront logo URL' })
+  @IsOptional()
+  @IsString()
+  @IsUrl({ require_tld: false })
+  logo?: string;
+
+  @ApiPropertyOptional({ description: 'Wide cover/banner photo URL' })
+  @IsOptional()
+  @IsString()
+  @IsUrl({ require_tld: false })
+  banner?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

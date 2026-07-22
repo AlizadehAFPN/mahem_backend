@@ -62,6 +62,11 @@ export class StoresController {
     return this.storesService.update(user.id, user.role, id, dto);
   }
 
+  @Post(':id/renew')
+  renew(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.storesService.renew(user.id, user.role, id);
+  }
+
   @HttpCode(HttpStatus.NO_CONTENT)
   @Delete(':id')
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {

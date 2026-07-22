@@ -65,6 +65,13 @@ export class FindAdvertisementsDto {
   cityId?: string;
 
   @ApiPropertyOptional({
+    description: 'Only advertisements posted under this تخفیف‌یاب storefront.',
+  })
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
+
+  @ApiPropertyOptional({
     example: 35.6892,
     description:
       'Center latitude for a "near me" search; must be paired with lng. When both are present, results are annotated with distanceKm and (unless another sort is given) ordered nearest-first.',

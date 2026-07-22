@@ -188,14 +188,30 @@ export class StoresService {
     return updated;
   }
 
+  // Confirms the current pending payment (initial subscription or a later
+  // renewal) and pushes subscriptionExpiresAt 30 days out from whichever is
+  // later: today, or the store's current expiry (so renewing early stacks
+  // on top of remaining time instead of shortening it).
   async confirmPayment(adminId: string, id: string) {
-    await this.assertExists(id);
+    const store = await this.prisma.store.findUnique({ where: { id } });
+    if (!store) {
+      throw new NotFoundException('Store not found');
+    }
+    const base =
+      store.subscriptionExpiresAt && store.subscriptionExpiresAt > new Date()
+        ? store.subscriptionExpiresAt
+        : new Date();
+    const subscriptionExpiresAt = new Date(
+      base.getTime() + 30 * 24 * 60 * 60 * 1000,
+    );
+
     const updated = await this.prisma.store.update({
       where: { id },
       data: {
         paymentStatus: PaymentStatus.PAID,
         paymentConfirmedAt: new Date(),
         paymentConfirmedById: adminId,
+        subscriptionExpiresAt,
       },
       include: listInclude,
     });
@@ -210,6 +226,19 @@ export class StoresService {
     });
 
     return updated;
+  }
+
+  // The owner's "تمدید فروشگاه" action: flags the store as awaiting a new
+  // manual bank-transfer confirmation (see PaymentStatus doc comment). Does
+  // not touch approvalStatus/subscriptionExpiresAt — those only change once
+  // an admin actually confirms the payment.
+  async renew(userId: string, role: Role, id: string) {
+    await this.assertOwnership(userId, role, id);
+    return this.prisma.store.update({
+      where: { id },
+      data: { paymentStatus: PaymentStatus.PENDING },
+      include: listInclude,
+    });
   }
 
   private async assertExists(id: string) {

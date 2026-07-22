@@ -29,6 +29,7 @@ const listInclude = {
   category: true,
   city: true,
   user: { select: { id: true, username: true } },
+  store: { select: { id: true, name: true, logo: true } },
 } satisfies Prisma.AdvertisementInclude;
 
 // Great-circle distance in kilometers between two lat/lng points. Used for
@@ -75,6 +76,9 @@ export class AdvertisementsService {
   async create(userId: string, dto: CreateAdvertisementDto) {
     await this.assertCategoryExists(dto.categoryId);
     await this.assertCityExists(dto.cityId);
+    if (dto.storeId) {
+      await this.assertStoreOwnership(userId, dto.storeId);
+    }
 
     return this.prisma.advertisement.create({
       data: { ...dto, userId },
@@ -428,6 +432,7 @@ export class AdvertisementsService {
         ? { category: { parentId: { not: query.excludeParentCategoryId } } }
         : {}),
       ...(query.cityId ? { cityId: query.cityId } : {}),
+      ...(query.storeId ? { storeId: query.storeId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.minPrice !== undefined || query.maxPrice !== undefined
         ? {
@@ -475,6 +480,18 @@ export class AdvertisementsService {
     const city = await this.prisma.city.findUnique({ where: { id: cityId } });
     if (!city) {
       throw new BadRequestException('cityId does not reference an existing city');
+    }
+  }
+
+  private async assertStoreOwnership(userId: string, storeId: string) {
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId },
+      select: { userId: true },
+    });
+    if (!store || store.userId !== userId) {
+      throw new BadRequestException(
+        'storeId does not reference a store owned by the current user',
+      );
     }
   }
 }

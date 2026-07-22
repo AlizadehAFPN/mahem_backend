@@ -71,4 +71,12 @@ export class CreateAdvertisementDto {
   @ApiProperty()
   @IsUUID()
   cityId: string;
+
+  @ApiPropertyOptional({
+    description:
+      'تخفیف‌یاب storefront this ad is posted under; must belong to the current user (see StoresService.assertOwnership in create()).',
+  })
+  @IsOptional()
+  @IsUUID()
+  storeId?: string;
 }

@@ -237,6 +237,12 @@ model Advertisement {
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Optional تخفیف‌یاب storefront this discount was posted under (see
+  // Store.subscriptionExpiresAt) — a discount ad is still valid on its own
+  // without one; this only powers the store's public offers grid.
+  storeId String?
+  store   Store?  @relation(fields: [storeId], references: [id], onDelete: SetNull)
+
   reviewedById String?
   reviewedBy   User?   @relation("AdvertisementReviewedBy", fields: [reviewedById], references: [id])
 
@@ -253,6 +259,7 @@ model Advertisement {
   @@index([userId])
   @@index([status])
   @@index([approvalStatus])
+  @@index([storeId])
 }
 
 // A user's moon rating (1..5) for a discount advertisement. One row per
@@ -310,6 +317,11 @@ model Store {
   address         String?
   phone           String?
   images          String[]
+  // Storefront branding for the تخفیف‌یاب store profile (screenshots
+  // "فروشگاه"): a square logo and a wide cover/banner photo, shown above the
+  // grid of the store's own discount ads.
+  logo            String?
+  banner          String?
   status          ListingStatus  @default(ACTIVE)
   approvalStatus  ApprovalStatus @default(PENDING)
   rejectionReason String?
@@ -317,6 +329,10 @@ model Store {
 
   paymentStatus      PaymentStatus @default(PENDING)
   paymentConfirmedAt DateTime?
+  // Monthly storefront fee: set (and pushed 30 days out) each time an admin
+  // confirms a payment (initial or renewal, see StoresService.confirmPayment
+  // / renew). Null until the very first payment is confirmed.
+  subscriptionExpiresAt DateTime?
 
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
@@ -331,7 +347,8 @@ model Store {
   paymentConfirmedById String?
   paymentConfirmedBy   User?   @relation("StorePaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
 
-  offers StoreOffer[]
+  offers        StoreOffer[]
+  advertisements Advertisement[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
