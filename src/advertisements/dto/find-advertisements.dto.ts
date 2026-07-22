@@ -25,6 +25,14 @@ export class FindAdvertisementsDto {
   @IsUUID()
   categoryId?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Matches advertisements whose category is a direct child of this category (e.g. all تخفیف‌یاب subcategories at once) rather than one exact category.',
+  })
+  @IsOptional()
+  @IsUUID()
+  parentCategoryId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsUUID()

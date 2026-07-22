@@ -247,6 +247,9 @@ export class AdvertisementsService {
   ): Prisma.AdvertisementWhereInput {
     return {
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.parentCategoryId
+        ? { category: { parentId: query.parentCategoryId } }
+        : {}),
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.minPrice !== undefined || query.maxPrice !== undefined
