@@ -12,6 +12,8 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.interface';
+import { UpdateAlertRadiusDto } from './dto/update-alert-radius.dto';
+import { UpdateLocationDto } from './dto/update-location.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UsersService } from './users.service';
 
@@ -32,6 +34,22 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ) {
     return this.usersService.updateProfile(user.id, dto);
+  }
+
+  @Patch('me/location')
+  updateLocation(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateLocationDto,
+  ) {
+    return this.usersService.updateLocation(user.id, dto.lat, dto.lng);
+  }
+
+  @Patch('me/alert-radius')
+  updateAlertRadius(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateAlertRadiusDto,
+  ) {
+    return this.usersService.updateAlertRadius(user.id, dto.alertRadiusKm);
   }
 
   @Get('me/bookmarks')

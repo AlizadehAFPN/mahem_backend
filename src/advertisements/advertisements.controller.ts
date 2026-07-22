@@ -19,6 +19,7 @@ import type { AuthenticatedUser } from '../auth/interfaces/authenticated-user.in
 import { AdvertisementsService } from './advertisements.service';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto';
 import { FindAdvertisementsDto } from './dto/find-advertisements.dto';
+import { RateAdvertisementDto } from './dto/rate-advertisement.dto';
 import { UpdateAdvertisementDto } from './dto/update-advertisement.dto';
 
 @ApiTags('advertisements')
@@ -57,6 +58,15 @@ export class AdvertisementsController {
     @CurrentUser() user?: AuthenticatedUser,
   ) {
     return this.advertisementsService.findOne(id, user);
+  }
+
+  @Post(':id/rating')
+  rate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: RateAdvertisementDto,
+  ) {
+    return this.advertisementsService.rate(user.id, id, dto.value);
   }
 
   @Patch(':id')

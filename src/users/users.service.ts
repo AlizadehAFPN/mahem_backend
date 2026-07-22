@@ -10,6 +10,24 @@ export class UsersService {
     return this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
   }
 
+  // Records the device's last known location so the nearby-discount push job
+  // can decide whether a newly-approved discount is within this user's radius.
+  async updateLocation(userId: string, lat: number, lng: number) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { lastLat: lat, lastLng: lng },
+      select: { id: true, lastLat: true, lastLng: true },
+    });
+  }
+
+  async updateAlertRadius(userId: string, alertRadiusKm: number) {
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { alertRadiusKm },
+      select: { id: true, alertRadiusKm: true },
+    });
+  }
+
   async updateProfile(userId: string, dto: UpdateProfileDto) {
     if (dto.cityId) {
       const city = await this.prisma.city.findUnique({

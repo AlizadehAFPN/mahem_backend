@@ -12,9 +12,12 @@ import { ChatModule } from './chat/chat.module';
 import { CitiesModule } from './cities/cities.module';
 import configuration from './config/configuration';
 import { validate } from './config/env.validation';
+import { DeviceTokensModule } from './device-tokens/device-tokens.module';
+import { DiscountAlertsModule } from './discount-alerts/discount-alerts.module';
 import { JobsModule } from './jobs/jobs.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.module';
+import { PushModule } from './push/push.module';
 import { ReportsModule } from './reports/reports.module';
 import { SplashScreensModule } from './splash-screens/splash-screens.module';
 import { StoreOffersModule } from './store-offers/store-offers.module';
@@ -45,6 +48,9 @@ import { UsersModule } from './users/users.module';
     ReportsModule,
     NotificationsModule,
     ChatModule,
+    PushModule,
+    DeviceTokensModule,
+    DiscountAlertsModule,
     AdminModule,
   ],
   controllers: [AppController],

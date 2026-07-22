@@ -16,8 +16,12 @@ import { ListingStatus } from '../../generated/prisma/client';
 
 export enum AdvertisementSort {
   NEW = 'new',
+  OLD = 'old',
   PRICE_ASC = 'price_asc',
   PRICE_DESC = 'price_desc',
+  MOST_VIEWED = 'most_viewed',
+  // Nearest-first; only meaningful when lat & lng are supplied.
+  DISTANCE = 'distance',
 }
 
 export class FindAdvertisementsDto {
@@ -59,6 +63,37 @@ export class FindAdvertisementsDto {
   @IsOptional()
   @IsUUID()
   cityId?: string;
+
+  @ApiPropertyOptional({
+    example: 35.6892,
+    description:
+      'Center latitude for a "near me" search; must be paired with lng. When both are present, results are annotated with distanceKm and (unless another sort is given) ordered nearest-first.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ApiPropertyOptional({ example: 51.389 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
+
+  @ApiPropertyOptional({
+    example: 5,
+    description:
+      'Maximum distance in kilometers from lat/lng. Ignored unless lat & lng are both supplied.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  radiusKm?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

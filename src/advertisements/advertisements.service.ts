@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { isAdminRole } from '../auth/auth.util';
@@ -15,6 +16,7 @@ import {
 } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { PushService } from '../push/push.service';
 import { AdminFindAdvertisementsDto } from './dto/admin-find-advertisements.dto';
 import { CreateAdvertisementDto } from './dto/create-advertisement.dto';
 import {
@@ -29,6 +31,26 @@ const listInclude = {
   user: { select: { id: true, username: true } },
 } satisfies Prisma.AdvertisementInclude;
 
+// Great-circle distance in kilometers between two lat/lng points. Used for
+// the "near me" discount feed — Prisma exposes no geo operators, so distance
+// filtering/ordering is done in-memory over the (city/category-scoped, hence
+// small) candidate set rather than in SQL.
+function haversineKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number,
+): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 // Editing any of these fields means the listing needs re-review before it
 // goes public again; toggling only `status` (e.g. marking sold) does not.
 const CONTENT_FIELDS = [
@@ -42,9 +64,12 @@ const CONTENT_FIELDS = [
 
 @Injectable()
 export class AdvertisementsService {
+  private readonly logger = new Logger(AdvertisementsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
+    private readonly pushService: PushService,
   ) {}
 
   async create(userId: string, dto: CreateAdvertisementDto) {
@@ -81,19 +106,66 @@ export class AdvertisementsService {
       throw new NotFoundException('Advertisement not found');
     }
 
+    let result: typeof advertisement;
     if (advertisement.approvalStatus !== ApprovalStatus.APPROVED) {
       const isOwner = currentUser?.id === advertisement.userId;
       const isAdmin = currentUser && isAdminRole(currentUser.role);
       if (!isOwner && !isAdmin) {
         throw new NotFoundException('Advertisement not found');
       }
-      return advertisement;
+      result = advertisement;
+    } else {
+      result = await this.prisma.advertisement.update({
+        where: { id },
+        data: { viewsCount: { increment: 1 } },
+        include: listInclude,
+      });
     }
 
-    return this.prisma.advertisement.update({
-      where: { id },
-      data: { viewsCount: { increment: 1 } },
-      include: listInclude,
+    // Surface the signed-in user's own moon rating so the detail screen can
+    // pre-fill the rating selector.
+    const myRating = currentUser
+      ? (
+          await this.prisma.rating.findUnique({
+            where: {
+              userId_advertisementId: {
+                userId: currentUser.id,
+                advertisementId: id,
+              },
+            },
+            select: { value: true },
+          })
+        )?.value ?? null
+      : null;
+
+    return { ...result, myRating };
+  }
+
+  // Upserts the current user's moon rating (1..5) for an advertisement and
+  // recomputes the denormalized ratingAvg/ratingCount in the same transaction.
+  async rate(userId: string, advertisementId: string, value: number) {
+    await this.assertExists(advertisementId);
+
+    return this.prisma.$transaction(async tx => {
+      await tx.rating.upsert({
+        where: { userId_advertisementId: { userId, advertisementId } },
+        create: { userId, advertisementId, value },
+        update: { value },
+      });
+      const agg = await tx.rating.aggregate({
+        where: { advertisementId },
+        _avg: { value: true },
+        _count: { value: true },
+      });
+      const updated = await tx.advertisement.update({
+        where: { id: advertisementId },
+        data: {
+          ratingAvg: agg._avg.value ?? 0,
+          ratingCount: agg._count.value,
+        },
+        include: listInclude,
+      });
+      return { ...updated, myRating: value };
     });
   }
 
@@ -172,7 +244,77 @@ export class AdvertisementsService {
       entityId: updated.id,
     });
 
+    // Fire nearby-discount push alerts, but never let a push failure break
+    // approval — it's best-effort and only relevant to تخفیف‌یاب ads.
+    await this.notifyNearbyDiscountSubscribers(updated).catch(err =>
+      this.logger.warn(
+        `nearby-discount push failed for ${updated.id}: ${(err as Error).message}`,
+      ),
+    );
+
     return updated;
+  }
+
+  // On approval of a discount ad with coordinates, push to every user who (a)
+  // opted into alerts for this ad's category, (b) has a known device location
+  // within their alert radius of the ad, and (c) has at least one registered
+  // device token — excluding the ad's own owner. Dead tokens FCM rejects are
+  // pruned. Users only ever subscribe to تخفیف‌یاب subcategories (the toggle
+  // list), so a plain category match is sufficient here.
+  private async notifyNearbyDiscountSubscribers(ad: {
+    id: string;
+    title: string;
+    userId: string;
+    categoryId: string;
+    lat: number | null;
+    lng: number | null;
+  }) {
+    if (ad.lat == null || ad.lng == null) {
+      return;
+    }
+
+    const prefs = await this.prisma.discountAlertPreference.findMany({
+      where: { categoryId: ad.categoryId },
+      include: {
+        user: {
+          select: {
+            id: true,
+            lastLat: true,
+            lastLng: true,
+            alertRadiusKm: true,
+            deviceTokens: { select: { token: true } },
+          },
+        },
+      },
+    });
+
+    const tokens = new Set<string>();
+    for (const pref of prefs) {
+      const u = pref.user;
+      if (u.id === ad.userId || u.lastLat == null || u.lastLng == null) {
+        continue;
+      }
+      const distance = haversineKm(u.lastLat, u.lastLng, ad.lat, ad.lng);
+      if (distance <= u.alertRadiusKm) {
+        u.deviceTokens.forEach(t => tokens.add(t.token));
+      }
+    }
+
+    if (tokens.size === 0) {
+      return;
+    }
+
+    const result = await this.pushService.sendToTokens([...tokens], {
+      title: 'تخفیف جدید نزدیک شما',
+      body: ad.title,
+      data: { type: 'nearby_discount', advertisementId: ad.id },
+    });
+
+    if (result.invalidTokens.length > 0) {
+      await this.prisma.deviceToken.deleteMany({
+        where: { token: { in: result.invalidTokens } },
+      });
+    }
   }
 
   async reject(reviewerId: string, id: string, reason: string) {
@@ -212,8 +354,33 @@ export class AdvertisementsService {
 
   private async paginate(
     where: Prisma.AdvertisementWhereInput,
-    { page = 1, limit = 20, sort }: FindAdvertisementsDto,
+    query: FindAdvertisementsDto,
   ) {
+    const { page = 1, limit = 20, sort, lat, lng, radiusKm } = query;
+
+    // "Near me" mode: when a center point is supplied, rank every matching
+    // ad (that has coordinates) by great-circle distance and, when a radius
+    // is given, drop anything beyond it. Each returned item is annotated with
+    // `distanceKm` so the feed can show it. Nearest-first always wins here —
+    // a distance query and a price/date sort are mutually exclusive intents.
+    if (lat != null && lng != null) {
+      const candidates = await this.prisma.advertisement.findMany({
+        where: { ...where, lat: { not: null }, lng: { not: null } },
+        include: listInclude,
+      });
+      const ranked = candidates
+        .map(ad => ({
+          ...ad,
+          distanceKm: haversineKm(lat, lng, ad.lat as number, ad.lng as number),
+        }))
+        .filter(ad => radiusKm == null || ad.distanceKm <= radiusKm)
+        .sort((a, b) => a.distanceKm - b.distanceKm);
+
+      const total = ranked.length;
+      const items = ranked.slice((page - 1) * limit, page * limit);
+      return { items, total, page, limit };
+    }
+
     const [items, total] = await Promise.all([
       this.prisma.advertisement.findMany({
         where,
@@ -236,6 +403,10 @@ export class AdvertisementsService {
         return { price: 'asc' };
       case AdvertisementSort.PRICE_DESC:
         return { price: 'desc' };
+      case AdvertisementSort.OLD:
+        return { createdAt: 'asc' };
+      case AdvertisementSort.MOST_VIEWED:
+        return { viewsCount: 'desc' };
       case AdvertisementSort.NEW:
       default:
         return { createdAt: 'desc' };

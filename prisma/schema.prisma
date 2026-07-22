@@ -82,6 +82,12 @@ model User {
   role      Role     @default(USER)
   cityId    String?
   city      City?    @relation(fields: [cityId], references: [id])
+  // Last known device location, updated by the mobile app so the نزدیک‌من
+  // discount push job can tell whether a newly-approved discount is within
+  // this user's alert radius.
+  lastLat       Float?
+  lastLng       Float?
+  alertRadiusKm Int      @default(5)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -93,6 +99,9 @@ model User {
   storeOffers    StoreOffer[]
   reports        Report[]
   notifications  Notification[]
+  deviceTokens   DeviceToken[]
+  ratings        Rating[]
+  discountAlerts DiscountAlertPreference[]
 
   reviewedAdvertisements Advertisement[] @relation("AdvertisementReviewedBy")
   reviewedStores         Store[]         @relation("StoreReviewedBy")
@@ -154,6 +163,9 @@ model Category {
   name     String
   slug     String       @unique
   icon     String?
+  // Hex color (e.g. "#E53935") used to tint this category's pins on the
+  // تخفیف‌یاب discovery map; null falls back to the app's default pin color.
+  color    String?
   type     CategoryType @default(GENERAL)
   parentId String?
   parent   Category?    @relation("CategoryToCategory", fields: [parentId], references: [id])
@@ -162,6 +174,7 @@ model Category {
   advertisements Advertisement[]
   stores         Store[]
   jobs           Job[]
+  discountAlerts DiscountAlertPreference[]
 
   @@index([parentId])
   @@index([type])
@@ -206,6 +219,11 @@ model Advertisement {
   rejectionReason String?
   reviewedAt      DateTime?
 
+  // Denormalized aggregate of the moon ratings (see Rating), kept in sync on
+  // each vote so lists/feeds can show the average without an extra query.
+  ratingAvg   Float @default(0)
+  ratingCount Int   @default(0)
+
   contactInfo String?
   // Category-specific extra fields (e.g. brand/year/mileage for vehicles,
   // area/floor/elevator/parking for real estate) that don't warrant their
@@ -225,6 +243,7 @@ model Advertisement {
   bookmarks     Bookmark[]
   reports       Report[]
   conversations Conversation[]
+  ratings       Rating[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -234,6 +253,54 @@ model Advertisement {
   @@index([userId])
   @@index([status])
   @@index([approvalStatus])
+}
+
+// A user's moon rating (1..5) for a discount advertisement. One row per
+// (user, advertisement); re-rating updates the same row. The parent
+// Advertisement keeps a denormalized ratingAvg/ratingCount updated on write.
+model Rating {
+  id              String   @id @default(uuid())
+  value           Int
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  advertisementId String
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, advertisementId])
+  @@index([advertisementId])
+}
+
+// FCM registration token for a user's device, used to deliver nearby-discount
+// push notifications. Tokens are unique across users (a device belongs to one
+// signed-in user at a time); re-registering re-points the token to that user.
+model DeviceToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  platform  String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// A user's opt-in to receive push notifications when a new discount is
+// approved nearby under a given تخفیف‌یاب subcategory (see the toggle list
+// screen). Presence of a row means "notify me for this category".
+model DiscountAlertPreference {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, categoryId])
+  @@index([userId])
+  @@index([categoryId])
 }
 
 model Store {
