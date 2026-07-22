@@ -316,26 +316,14 @@ function countTree(nodes: CategoryNode[]): number {
 }
 
 async function main() {
-  // Reference data (cities/categories) is being replaced wholesale with the
-  // app's real data, not merged with prior placeholder seeds — listings and
-  // users' city references are cleared first since both tables are FKs.
-  // Deleted in FK-dependency order: messages/conversations and reports
-  // reference advertisements, store offers reference stores, banners and
-  // splash screens reference cities directly.
-  await prisma.message.deleteMany();
-  await prisma.conversation.deleteMany();
-  await prisma.report.deleteMany();
-  await prisma.bookmark.deleteMany();
-  await prisma.storeOffer.deleteMany();
-  await prisma.advertisement.deleteMany();
-  await prisma.store.deleteMany();
-  await prisma.job.deleteMany();
-  await prisma.banner.deleteMany();
-  await prisma.splashScreen.deleteMany();
-  await prisma.user.updateMany({ data: { cityId: null } });
-  await prisma.category.deleteMany();
-  await prisma.city.deleteMany();
-
+  // Cities/categories are upserted by slug (never deleted first) so their
+  // ids are stable across re-runs of this script. A previous version of
+  // this seed wiped and recreated both tables on every run — harmless for
+  // the DB itself (everything referencing them was cascade-deleted first),
+  // but it silently regenerated every city/category id each time, breaking
+  // any id a client had already cached (e.g. the RN app persists the user's
+  // selected cityId via redux-persist — a reseed made that id point at
+  // nothing, and city-scoped queries like banners/ads went silently empty).
   for (const name of cityNames) {
     const slug = slugify(name);
     await prisma.city.upsert({
