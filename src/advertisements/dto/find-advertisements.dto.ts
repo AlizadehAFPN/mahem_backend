@@ -141,6 +141,127 @@ export class FindAdvertisementsDto {
   @IsBoolean()
   onlyImages?: boolean;
 
+  // --- Category-specific attribute filters (see EstateForm/CarForm/
+  // CommonForm in the mobile app — these all live in Advertisement.attributes,
+  // a free-form JSON blob with no dedicated columns, so each is matched via a
+  // Prisma JSON path filter (see AdvertisementsService.buildWhere). Numeric
+  // ranges only match ads whose attribute was stored as a JSON number, not a
+  // string — the mobile forms send these as Number(...) precisely so this
+  // works; ads created before that fix simply won't match a range filter.
+
+  @ApiPropertyOptional({ description: 'املاک: تعداد اتاق (exact label match, e.g. "دو")' })
+  @IsOptional()
+  @IsString()
+  rooms?: string;
+
+  @ApiPropertyOptional({ description: 'املاک: حداقل متراژ (متر مربع)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minArea?: number;
+
+  @ApiPropertyOptional({ description: 'املاک: حداکثر متراژ (متر مربع)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxArea?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'حداقل سال ساخت/تولید — املاک (سن بنا) و وسایل نقلیه (سال تولید) هر دو روی همین کلید (product_year) ذخیره می‌شوند.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  minProductYear?: number;
+
+  @ApiPropertyOptional({ description: 'حداکثر سال ساخت/تولید' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  maxProductYear?: number;
+
+  @ApiPropertyOptional({ description: 'وسایل نقلیه: حداقل کارکرد (کیلومتر)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minOperationAmount?: number;
+
+  @ApiPropertyOptional({ description: 'وسایل نقلیه: حداکثر کارکرد (کیلومتر)' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxOperationAmount?: number;
+
+  @ApiPropertyOptional({ description: 'املاک (رهن و اجاره): حداقل رهن' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minRehn?: number;
+
+  @ApiPropertyOptional({ description: 'املاک (رهن و اجاره): حداکثر رهن' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxRehn?: number;
+
+  @ApiPropertyOptional({ description: 'املاک (رهن و اجاره): حداقل اجاره' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  minEjare?: number;
+
+  @ApiPropertyOptional({ description: 'املاک (رهن و اجاره): حداکثر اجاره' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  maxEjare?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'نوع آگهی‌دهنده — شخصی وقتی true، مشاور املاک/شرکتی وقتی false (attributes.by_person در املاک و وسایل نقلیه).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  isPersonalSeller?: boolean;
+
+  @ApiPropertyOptional({ description: 'املاک: حومه شهر (attributes.suburbs)' })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  hasSuburb?: boolean;
+
+  @ApiPropertyOptional({ description: 'وسایل نقلیه: برند (exact label match)' })
+  @IsOptional()
+  @IsString()
+  brand?: string;
+
+  @ApiPropertyOptional({
+    description: 'نوع آگهی (فروشی/اجاره‌ای/درخواستی — attributes.ad_type، مشترک بین همه‌ی دسته‌ها)',
+  })
+  @IsOptional()
+  @IsString()
+  adType?: string;
+
+  @ApiPropertyOptional({ description: 'استخدامی: نوع قرارداد (exact label match)' })
+  @IsOptional()
+  @IsString()
+  contractType?: string;
+
+  @ApiPropertyOptional({ description: 'استخدامی: میزان تحصیلات (exact label match)' })
+  @IsOptional()
+  @IsString()
+  education?: string;
+
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)

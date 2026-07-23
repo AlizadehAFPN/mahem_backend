@@ -522,7 +522,100 @@ export class AdvertisementsService {
             ],
           }
         : {}),
+      ...(() => {
+        const attributeFilters = this.buildAttributeFilters(query);
+        return attributeFilters.length > 0 ? { AND: attributeFilters } : {};
+      })(),
     };
+  }
+
+  // Category-specific fields (rooms, area, رهن/اجاره, product year, mileage,
+  // brand, seller type, ...) all live in Advertisement.attributes — a
+  // free-form JSON blob with no dedicated columns (see EstateForm/CarForm/
+  // CommonForm in the mobile app) — so each becomes its own Prisma JSON
+  // path filter here, combined via AND since a single `attributes` JsonFilter
+  // object can only target one path at a time.
+  private buildAttributeFilters(
+    query: FindAdvertisementsDto,
+  ): Prisma.AdvertisementWhereInput[] {
+    const filters: Prisma.AdvertisementWhereInput[] = [];
+
+    if (query.rooms !== undefined) {
+      filters.push({ attributes: { path: ['rooms'], equals: query.rooms } });
+    }
+    if (query.minArea !== undefined || query.maxArea !== undefined) {
+      filters.push({
+        attributes: {
+          path: ['area'],
+          ...(query.minArea !== undefined ? { gte: query.minArea } : {}),
+          ...(query.maxArea !== undefined ? { lte: query.maxArea } : {}),
+        },
+      });
+    }
+    if (query.minProductYear !== undefined || query.maxProductYear !== undefined) {
+      filters.push({
+        attributes: {
+          path: ['product_year'],
+          ...(query.minProductYear !== undefined ? { gte: query.minProductYear } : {}),
+          ...(query.maxProductYear !== undefined ? { lte: query.maxProductYear } : {}),
+        },
+      });
+    }
+    if (query.minOperationAmount !== undefined || query.maxOperationAmount !== undefined) {
+      filters.push({
+        attributes: {
+          path: ['operation_amount'],
+          ...(query.minOperationAmount !== undefined
+            ? { gte: query.minOperationAmount }
+            : {}),
+          ...(query.maxOperationAmount !== undefined
+            ? { lte: query.maxOperationAmount }
+            : {}),
+        },
+      });
+    }
+    if (query.minRehn !== undefined || query.maxRehn !== undefined) {
+      filters.push({
+        attributes: {
+          path: ['rehn'],
+          ...(query.minRehn !== undefined ? { gte: query.minRehn } : {}),
+          ...(query.maxRehn !== undefined ? { lte: query.maxRehn } : {}),
+        },
+      });
+    }
+    if (query.minEjare !== undefined || query.maxEjare !== undefined) {
+      filters.push({
+        attributes: {
+          path: ['ejare'],
+          ...(query.minEjare !== undefined ? { gte: query.minEjare } : {}),
+          ...(query.maxEjare !== undefined ? { lte: query.maxEjare } : {}),
+        },
+      });
+    }
+    if (query.isPersonalSeller !== undefined) {
+      filters.push({
+        attributes: { path: ['by_person'], equals: query.isPersonalSeller },
+      });
+    }
+    if (query.hasSuburb !== undefined) {
+      filters.push({ attributes: { path: ['suburbs'], equals: query.hasSuburb } });
+    }
+    if (query.brand !== undefined) {
+      filters.push({ attributes: { path: ['brand'], equals: query.brand } });
+    }
+    if (query.adType !== undefined) {
+      filters.push({ attributes: { path: ['ad_type'], equals: query.adType } });
+    }
+    if (query.contractType !== undefined) {
+      filters.push({
+        attributes: { path: ['contractType'], equals: query.contractType },
+      });
+    }
+    if (query.education !== undefined) {
+      filters.push({ attributes: { path: ['education'], equals: query.education } });
+    }
+
+    return filters;
   }
 
   private async assertOwnership(userId: string, role: Role, id: string) {
