@@ -44,4 +44,12 @@ export class AdminAdvertisementsController {
   ) {
     return this.advertisementsService.reject(user.id, id, dto.reason);
   }
+
+  @Patch(':id/confirm-payment')
+  confirmPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.advertisementsService.confirmPayment(user.id, id);
+  }
 }

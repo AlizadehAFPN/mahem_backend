@@ -108,9 +108,10 @@ model User {
   reviewedJobs           Job[]           @relation("JobReviewedBy")
   reviewedStoreOffers    StoreOffer[]    @relation("StoreOfferReviewedBy")
 
-  paymentConfirmedStores      Store[]      @relation("StorePaymentConfirmedBy")
-  paymentConfirmedJobs        Job[]        @relation("JobPaymentConfirmedBy")
-  paymentConfirmedStoreOffers StoreOffer[] @relation("StoreOfferPaymentConfirmedBy")
+  paymentConfirmedStores        Store[]         @relation("StorePaymentConfirmedBy")
+  paymentConfirmedJobs          Job[]           @relation("JobPaymentConfirmedBy")
+  paymentConfirmedStoreOffers   StoreOffer[]    @relation("StoreOfferPaymentConfirmedBy")
+  paymentConfirmedAdvertisements Advertisement[] @relation("AdvertisementPaymentConfirmedBy")
 
   conversationsAsBuyer  Conversation[] @relation("ConversationsAsBuyer")
   conversationsAsSeller Conversation[] @relation("ConversationsAsSeller")
@@ -167,6 +168,11 @@ model Category {
   // تخفیف‌یاب discovery map; null falls back to the app's default pin color.
   color    String?
   type     CategoryType @default(GENERAL)
+  // Posting fee in Toman for ads created directly under this category (only
+  // meaningful on a root category, e.g. استخدامی/تخفیف‌یاب); null/0 means
+  // free. Resolved by AdvertisementsService.create by walking up to the
+  // root — see Advertisement.paymentStatus.
+  adFeeToman Int?
   parentId String?
   parent   Category?    @relation("CategoryToCategory", fields: [parentId], references: [id])
   children Category[]   @relation("CategoryToCategory")
@@ -230,6 +236,15 @@ model Advertisement {
   // own columns since they vary per category.
   attributes  Json?
 
+  // Set at creation from the resolved root category's adFeeToman (see
+  // Category.adFeeToman): null means no fee was required (the vast
+  // majority of ads). There is no payment gateway — this is confirmed the
+  // same manual way as Store/Job/StoreOffer (admin confirm-payment
+  // endpoint after an out-of-band bank transfer). PENDING ads are excluded
+  // from the public listing (see AdvertisementsService.findAll) until PAID.
+  paymentStatus      PaymentStatus?
+  paymentConfirmedAt DateTime?
+
   categoryId String
   category   Category @relation(fields: [categoryId], references: [id])
   cityId     String
@@ -246,6 +261,9 @@ model Advertisement {
   reviewedById String?
   reviewedBy   User?   @relation("AdvertisementReviewedBy", fields: [reviewedById], references: [id])
 
+  paymentConfirmedById String?
+  paymentConfirmedBy   User?   @relation("AdvertisementPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
+
   bookmarks     Bookmark[]
   reports       Report[]
   conversations Conversation[]
@@ -260,6 +278,7 @@ model Advertisement {
   @@index([status])
   @@index([approvalStatus])
   @@index([storeId])
+  @@index([paymentStatus])
 }
 
 // A user's moon rating (1..5) for a discount advertisement. One row per

@@ -44,6 +44,9 @@ const cityNames = [
 interface CategoryNode {
   title: string;
   subCategories?: CategoryNode[];
+  // Posting fee in Toman, only ever set on a root node (see
+  // Category.adFeeToman / AdvertisementsService.resolveAdFeeToman).
+  adFeeToman?: number;
 }
 
 // Source of truth: /Users/wallex/mahem/src/utiles/data.ts's `offerCategories`
@@ -73,6 +76,9 @@ const offerCategories: CategoryNode[] = [
 const adCategoryTree: CategoryNode[] = [
   {
     title: 'استخدامی',
+    // Figma's "ثبت آگهی- استخدامی2" step: "هزینه ثبت 7000 تومان — ثبت در
+    // زیر مجموعه استخدامی و تخفیف یاب رایگان نیست".
+    adFeeToman: 7000,
     subCategories: [
       { title: 'فنی / مهندسی' },
       { title: 'منشی' },
@@ -91,7 +97,7 @@ const adCategoryTree: CategoryNode[] = [
       { title: 'سایر' },
     ],
   },
-  { title: 'تخفیف یاب', subCategories: offerCategories },
+  { title: 'تخفیف یاب', adFeeToman: 7000, subCategories: offerCategories },
   {
     title: 'املاک',
     subCategories: [
@@ -138,12 +144,177 @@ const adCategoryTree: CategoryNode[] = [
       { title: 'سایر' },
     ],
   },
-  { title: 'لوازم الکترونیکی' },
-  { title: 'لوازم خانگی' },
-  { title: 'خدمات' },
-  { title: 'تجهیزات و عمده فروشی' },
-  { title: 'سرگرمی و فراغت' },
-  { title: 'وسایل شخصی' },
+  // Source of truth for these 6: Figma's "دسته بندی" (browse) flow —
+  // node ids 106:6829/6896/6955/7014/7127/7193/7078/7504/7552/7279/7382/
+  // 7448/7618/7696/7762/8354 in file iawujXTbdgubSsg4oHri5E. Originally
+  // seeded flat because the ad-posting flow's own Figma selection never
+  // showed subcategory screens for them; the browse flow reuses the exact
+  // same Category tree (see EmployeeScreen/EmployeeCategoryScreen), so
+  // that flat shape was actually incomplete — these do have real
+  // subcategory depth, and expanding it here also makes the ad-posting
+  // wizard drill into them (CreateAdsSubcategoryScreen is fully generic).
+  {
+    title: 'لوازم الکترونیکی',
+    subCategories: [
+      {
+        title: 'موبایل و تبلت',
+        subCategories: [
+          { title: 'گوشی موبایل' },
+          { title: 'تبلت' },
+          { title: 'لوازم جانبی موبایل و تبلت' },
+          { title: 'تلفن رومیزی و سیم کارت' },
+        ],
+      },
+      {
+        title: 'رایانه و اینترنت',
+        subCategories: [
+          { title: 'کامپیوتر رومیزی / لپ تاپ' },
+          { title: 'قطعات و لوازم جانبی کامپیوتر' },
+          { title: 'پرینتر / اسکنر / کپی و فکس' },
+          { title: 'مودم و تجهیزات شبکه' },
+        ],
+      },
+      {
+        title: 'صوتی و تصویری',
+        subCategories: [
+          { title: 'دوربین عکاسی و فیلم برداری' },
+          { title: 'سیستم صوتی' },
+          { title: 'تلویزیون و پرژکتور' },
+          { title: 'ویدیو و پخش کننده DVD' },
+          { title: 'سایر' },
+        ],
+      },
+      { title: 'کنسول بازی و بازی های آنلاین' },
+      { title: 'سایر' },
+    ],
+  },
+  {
+    title: 'لوازم خانگی',
+    subCategories: [
+      {
+        title: 'وسایل آشپزخانه',
+        subCategories: [
+          { title: 'یخچال و فریزر' },
+          { title: 'مایکروویو و گاز' },
+          { title: 'ماشین لباسشویی' },
+          { title: 'وسایل آشپزی و غذاخوری' },
+          { title: 'ماشین ظرفشویی و خشک کننده' },
+          { title: 'سایر' },
+        ],
+      },
+      {
+        title: 'وسایل و تزیینات خانه',
+        subCategories: [
+          { title: 'فرش / گلیم' },
+          { title: 'مبلمان / میز / صندلی' },
+          { title: 'لوستر / لوازم روشنایی' },
+          { title: 'کمد و بوفه / کابینت' },
+          { title: 'پرده / رومیزی' },
+          { title: 'تخت / سرویس خواب' },
+          { title: 'دکوری / آثار هنری' },
+          { title: 'میز تلویزیون' },
+          { title: 'سیستم گرمایشی و سرمایشی' },
+          { title: 'سایر' },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'خدمات',
+    subCategories: [
+      { title: 'پذیرایی مجالس و مراسم' },
+      { title: 'آرایشگری و زیبایی' },
+      { title: 'نظافت و خدمات منزل' },
+      { title: 'اسباب کشی و حمل و نقل' },
+      { title: 'پرستاری و درمانی' },
+      { title: 'خدمات ساختمانی و دکوراسیون' },
+      { title: 'تعمیرات و تعمیرگاه' },
+      {
+        title: 'آموزشی',
+        subCategories: [
+          { title: 'زبان خارجی' },
+          { title: 'دروس مدرسه و دانشگاه' },
+          { title: 'نرم افزار' },
+          { title: 'هنری' },
+          { title: 'ورزشی' },
+          { title: 'مشاور تحصیلی' },
+        ],
+      },
+      {
+        title: 'خدمات کامپیوتر و موبایل',
+        subCategories: [
+          { title: 'طراحی سایت و فروش دامنه' },
+          { title: 'خدمات پهنای باند اینترنت' },
+          { title: 'خدمات نرم افزار و سخت افزار کامپیوتر' },
+          { title: 'تعمیرات نرم افزار و سخت افزار موبایل' },
+        ],
+      },
+      { title: 'ترجمه و تایپ' },
+      { title: 'مالی و حسابداری و بیمه' },
+      { title: 'طراحی گرافیک و چاپ' },
+      { title: 'سایر' },
+    ],
+  },
+  {
+    title: 'تجهیزات و عمده فروشی',
+    subCategories: [
+      {
+        title: 'ماشین آلات و تجهیزات',
+        subCategories: [
+          { title: 'فروشگاه و مغازه' },
+          { title: 'آرایشگری و سالن های زیبایی' },
+          { title: 'دفتر کار' },
+          { title: 'صنعتی' },
+          { title: 'کافی شاپ و رستوران' },
+          { title: 'سایر' },
+        ],
+      },
+      { title: 'عمده فروشی' },
+    ],
+  },
+  {
+    title: 'سرگرمی و فراغت',
+    subCategories: [
+      { title: 'دوچرخه، اسکیت و اسکوتر' },
+      { title: 'ورزش و تناسب اندام' },
+      { title: 'تور مسافرتی و چارتر' },
+      { title: 'سرگرمی و اسباب بازی' },
+      {
+        title: 'آلات موسیقی',
+        subCategories: [
+          { title: 'پیانو، کیبورد و آکاردیون' },
+          { title: 'سازهای بادی' },
+          { title: 'گیتار، بیس و آمپلی فایر' },
+          { title: 'درام و پرکاشن' },
+          { title: 'ویولن' },
+          { title: 'سنتی' },
+        ],
+      },
+      {
+        title: 'کتاب و لوازم التحریر',
+        subCategories: [
+          { title: 'آموزشی' },
+          { title: 'مذهبی' },
+          { title: 'تاریخی' },
+          { title: 'ادبی' },
+          { title: 'مجله' },
+          { title: 'سایر' },
+        ],
+      },
+      { title: 'حیوانات و لوازم' },
+      { title: 'سایر' },
+    ],
+  },
+  {
+    title: 'وسایل شخصی',
+    subCategories: [
+      { title: 'لباس، کیف و کفش' },
+      { title: 'زیورآلات و بدلیجات و ساعت' },
+      { title: 'آرایشی و بهداشتی و درمانی' },
+      { title: 'لباس و لوازم بچه و اسباب بازی' },
+      { title: 'سایر' },
+    ],
+  },
 ];
 
 // Source of truth: /Users/wallex/mahem/src/utiles/data.ts's `jobsClasess` —
@@ -189,12 +360,15 @@ const attributeOptionGroups: Record<string, string[]> = {
     'کارشناسی ارشد',
     'دکتری و بالاتر',
   ],
-  adsCreator: ['شخصی', 'املاک'],
+  adsCreator: ['شخصی', 'مشاور املاک'],
   suburb: ['هست', 'نیست'],
   elevator: ['دارد', 'ندارد'],
   parking: ['دارد', 'ندارد'],
   floor: ['زیرزمین', 'همکف', 'یک', 'دو', 'سه', 'چهار', 'پنج یا بیشتر'],
-  price: ['قیمت مورد نظر', 'مجانی', 'توافقی (تماس بگیرید)'],
+  // تعداد اتاق — shown alongside متراژ/قیمت on residential/office estate
+  // forms; distinct from `floor` (طبقه).
+  rooms: ['بدون اتاق', 'یک', 'دو', 'سه', 'چهار یا بیشتر'],
+  price: ['قیمت مورد نظر', 'مجانی', 'توافقی (تماس بگیرید)', 'برای معاوضه'],
   brand: [
     'آیودی',
     'آریسان',
@@ -267,7 +441,7 @@ const attributeOptionGroups: Record<string, string[]> = {
     'دیگر',
   ],
   payType: ['نقدی', 'اقساطی'],
-  carAdsCreator: ['شخصی', 'شرکتی'],
+  carAdsCreator: ['شخصی', 'شرکت'],
   image: ['بله', 'خیر'],
 };
 
@@ -296,10 +470,11 @@ async function seedCategoryTree(
     const ownSlugPart = slugify(node.title);
     const slug = parentSlug ? `${parentSlug}-${ownSlugPart}` : ownSlugPart;
 
+    const adFeeToman = node.adFeeToman ?? null;
     const category = await prisma.category.upsert({
       where: { slug },
-      update: { name: node.title, type, parentId },
-      create: { name: node.title, slug, type, parentId },
+      update: { name: node.title, type, parentId, adFeeToman },
+      create: { name: node.title, slug, type, parentId, adFeeToman },
     });
 
     if (node.subCategories?.length) {

@@ -11,6 +11,7 @@ import {
   ApprovalStatus,
   ListingStatus,
   NotificationType,
+  PaymentStatus,
   Prisma,
   Role,
 } from '../generated/prisma/client';
@@ -80,8 +81,16 @@ export class AdvertisementsService {
       await this.assertStoreOwnership(userId, dto.storeId);
     }
 
+    const adFeeToman = await this.resolveAdFeeToman(dto.categoryId);
+
     return this.prisma.advertisement.create({
-      data: { ...dto, userId },
+      data: {
+        ...dto,
+        userId,
+        ...(adFeeToman && adFeeToman > 0
+          ? { paymentStatus: PaymentStatus.PENDING }
+          : {}),
+      },
       include: listInclude,
     });
   }
@@ -92,6 +101,12 @@ export class AdvertisementsService {
         ...this.buildWhere(query),
         status: ListingStatus.ACTIVE,
         approvalStatus: ApprovalStatus.APPROVED,
+        // Fee-required ads (see Category.adFeeToman) stay hidden from the
+        // public feed until an admin confirms the manual payment — `not`
+        // (rather than a plain equality/OR-null check) is null-safe in
+        // Prisma, so this still matches the vast majority of ads whose
+        // paymentStatus is null (no fee required).
+        paymentStatus: { not: PaymentStatus.PENDING },
       },
       query,
     );
@@ -346,6 +361,46 @@ export class AdvertisementsService {
     return updated;
   }
 
+  // One-off posting fee confirmation (not a subscription, unlike
+  // StoresService.confirmPayment) — an admin confirms it after receiving a
+  // manual bank transfer, same PENDING/PAID pattern as Store/Job/StoreOffer.
+  async confirmPayment(adminId: string, id: string) {
+    await this.assertExists(id);
+    const updated = await this.prisma.advertisement.update({
+      where: { id },
+      data: {
+        paymentStatus: PaymentStatus.PAID,
+        paymentConfirmedAt: new Date(),
+        paymentConfirmedById: adminId,
+      },
+      include: listInclude,
+    });
+
+    await this.notificationsService.create({
+      userId: updated.userId,
+      type: NotificationType.PAYMENT_CONFIRMED,
+      title: 'پرداخت شما تایید شد',
+      body: `پرداخت آگهی «${updated.title}» تایید شد.`,
+      entityType: 'Advertisement',
+      entityId: updated.id,
+    });
+
+    return updated;
+  }
+
+  // Categories nest at most 3 levels deep (see CategoriesService), so the
+  // root is at most 2 parentId hops up. adFeeToman is only ever set on a
+  // root category (e.g. استخدامی/تخفیف‌یاب) — leaf/mid categories never set
+  // it directly.
+  private async resolveAdFeeToman(categoryId: string): Promise<number | null> {
+    const category = await this.prisma.category.findUnique({
+      where: { id: categoryId },
+      include: { parent: { include: { parent: true } } },
+    });
+    const root = category?.parent?.parent ?? category?.parent ?? category;
+    return root?.adFeeToman ?? null;
+  }
+
   private async assertExists(id: string) {
     const exists = await this.prisma.advertisement.findUnique({
       where: { id },
@@ -426,10 +481,26 @@ export class AdvertisementsService {
         ? { categoryId: { in: query.categoryIds } }
         : {}),
       ...(query.parentCategoryId
-        ? { category: { parentId: query.parentCategoryId } }
+        ? {
+            category: {
+              OR: [
+                { id: query.parentCategoryId },
+                { parentId: query.parentCategoryId },
+              ],
+            },
+          }
         : {}),
       ...(query.excludeParentCategoryId
-        ? { category: { parentId: { not: query.excludeParentCategoryId } } }
+        ? {
+            NOT: {
+              category: {
+                OR: [
+                  { id: query.excludeParentCategoryId },
+                  { parentId: query.excludeParentCategoryId },
+                ],
+              },
+            },
+          }
         : {}),
       ...(query.cityId ? { cityId: query.cityId } : {}),
       ...(query.storeId ? { storeId: query.storeId } : {}),
