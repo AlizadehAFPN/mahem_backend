@@ -14,6 +14,7 @@ import {
   PaymentStatus,
   Prisma,
   Role,
+  Sex,
 } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -139,6 +140,18 @@ export class AdvertisementsService {
         data: { viewsCount: { increment: 1 } },
         include: listInclude,
       });
+      // Powers the owner-only "تراز بازدید" stats screen (getViewStats) —
+      // same call site/condition as the viewsCount increment above, just
+      // also keeping a per-view row (date + optional viewer) instead of
+      // only a running total. Anonymous views (currentUser undefined) still
+      // get a row with viewerId null — best-effort, never blocks the read.
+      await this.prisma.advertisementView
+        .create({ data: { advertisementId: id, viewerId: currentUser?.id } })
+        .catch(err =>
+          this.logger.warn(
+            `failed to record AdvertisementView for ${id}: ${(err as Error).message}`,
+          ),
+        );
     }
 
     // Surface the signed-in user's own moon rating so the detail screen can
@@ -359,6 +372,62 @@ export class AdvertisementsService {
     });
 
     return updated;
+  }
+
+  // Owner-only view analytics ("تراز بازدید" / "پیش نمایش آگهی من"): a
+  // lifetime total (from the pre-existing viewsCount counter, which can run
+  // slightly ahead of AdvertisementView since that table only started
+  // logging rows once this feature shipped), a day-bucketed trend for the
+  // last VIEW_STATS_DAYS days, and a lifetime male/female split. Anonymous
+  // views and viewers whose sex is UNKNOWN count toward the total/trend but
+  // are excluded from the gender split (nothing to attribute them to).
+  private static readonly VIEW_STATS_DAYS = 22;
+
+  async getViewStats(userId: string, role: Role, id: string) {
+    await this.assertOwnership(userId, role, id);
+
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    since.setDate(since.getDate() - (AdvertisementsService.VIEW_STATS_DAYS - 1));
+
+    const [advertisement, recentViews, sexedViews] = await Promise.all([
+      this.prisma.advertisement.findUnique({
+        where: { id },
+        select: { viewsCount: true },
+      }),
+      this.prisma.advertisementView.findMany({
+        where: { advertisementId: id, createdAt: { gte: since } },
+        select: { createdAt: true },
+      }),
+      this.prisma.advertisementView.findMany({
+        where: { advertisementId: id, viewerId: { not: null } },
+        select: { viewer: { select: { sex: true } } },
+      }),
+    ]);
+
+    const dayBuckets = new Map<string, number>();
+    for (let i = 0; i < AdvertisementsService.VIEW_STATS_DAYS; i++) {
+      const day = new Date(since);
+      day.setDate(day.getDate() + i);
+      dayBuckets.set(day.toISOString().slice(0, 10), 0);
+    }
+    for (const view of recentViews) {
+      const key = view.createdAt.toISOString().slice(0, 10);
+      dayBuckets.set(key, (dayBuckets.get(key) ?? 0) + 1);
+    }
+
+    let male = 0;
+    let female = 0;
+    for (const view of sexedViews) {
+      if (view.viewer?.sex === Sex.MALE) male += 1;
+      else if (view.viewer?.sex === Sex.FEMALE) female += 1;
+    }
+
+    return {
+      total: advertisement?.viewsCount ?? 0,
+      daily: [...dayBuckets.entries()].map(([date, count]) => ({ date, count })),
+      genderBreakdown: { male, female },
+    };
   }
 
   // One-off posting fee confirmation (not a subscription, unlike

@@ -69,6 +69,15 @@ export class AdvertisementsController {
     return this.advertisementsService.rate(user.id, id, dto.value);
   }
 
+  // Owner-only ("تراز بازدید" / "پیش نمایش آگهی من") — total views, a
+  // 22-day daily trend, and a viewer gender split. Not @Public(): the
+  // service's assertOwnership rejects anyone but the ad's owner (or an
+  // admin).
+  @Get(':id/view-stats')
+  viewStats(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.advertisementsService.getViewStats(user.id, user.role, id);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: AuthenticatedUser,

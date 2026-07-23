@@ -102,6 +102,7 @@ model User {
   deviceTokens   DeviceToken[]
   ratings        Rating[]
   discountAlerts DiscountAlertPreference[]
+  advertisementViews AdvertisementView[]
 
   reviewedAdvertisements Advertisement[] @relation("AdvertisementReviewedBy")
   reviewedStores         Store[]         @relation("StoreReviewedBy")
@@ -268,6 +269,7 @@ model Advertisement {
   reports       Report[]
   conversations Conversation[]
   ratings       Rating[]
+  views         AdvertisementView[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -279,6 +281,25 @@ model Advertisement {
   @@index([approvalStatus])
   @@index([storeId])
   @@index([paymentStatus])
+}
+
+// One row per ad view (see AdvertisementsService.findOne, same call site
+// that already increments Advertisement.viewsCount) — powers the owner-only
+// "تراز بازدید" stats screen (daily trend + viewer gender split). viewerId
+// is null for anonymous/unauthenticated views; those still count toward the
+// total but are excluded from the gender breakdown (no Sex to attribute).
+// Only created going forward — ads' pre-existing viewsCount total predates
+// this table, so a per-ad sum of these rows can be lower than viewsCount.
+model AdvertisementView {
+  id              String        @id @default(uuid())
+  advertisementId String
+  advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
+  viewerId        String?
+  viewer          User?         @relation(fields: [viewerId], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+
+  @@index([advertisementId, createdAt])
+  @@index([viewerId])
 }
 
 // A user's moon rating (1..5) for a discount advertisement. One row per
