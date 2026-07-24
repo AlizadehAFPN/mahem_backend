@@ -559,13 +559,13 @@ export class AdvertisementsService {
             },
           }
         : {}),
-      ...(query.excludeParentCategoryId
+      ...(query.excludeParentCategoryId && query.excludeParentCategoryId.length > 0
         ? {
             NOT: {
               category: {
                 OR: [
-                  { id: query.excludeParentCategoryId },
-                  { parentId: query.excludeParentCategoryId },
+                  { id: { in: query.excludeParentCategoryId } },
+                  { parentId: { in: query.excludeParentCategoryId } },
                 ],
               },
             },

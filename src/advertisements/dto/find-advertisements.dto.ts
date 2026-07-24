@@ -40,11 +40,16 @@ export class FindAdvertisementsDto {
 
   @ApiPropertyOptional({
     description:
-      'Opposite of parentCategoryId — excludes advertisements whose category is a child of this category (e.g. the general listing excluding تخفیف‌یاب).',
+      'Opposite of parentCategoryId — excludes advertisements whose category is a child of any of these categories, comma-separated for multiple (e.g. the general listing excluding both تخفیف‌یاب and استخدامی).',
+    type: [String],
   })
   @IsOptional()
-  @IsUUID()
-  excludeParentCategoryId?: string;
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.split(',').filter(Boolean) : value,
+  )
+  @IsArray()
+  @IsUUID('4', { each: true })
+  excludeParentCategoryId?: string[];
 
   @ApiPropertyOptional({
     description:
