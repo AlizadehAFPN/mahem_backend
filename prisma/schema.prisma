@@ -71,6 +71,7 @@ enum NotificationType {
   PAYMENT_CONFIRMED
   REPORT_REVIEWED
   NEW_CHAT_MESSAGE
+  ADMIN_MESSAGE
 }
 
 model User {
@@ -160,6 +161,15 @@ model City {
   splashScreens  SplashScreen[]
 }
 
+// Single-row counter (id is always 1), same pattern as CategoryVersion —
+// bumped whenever a City is created/updated/deleted, or the seed script
+// re-syncs the town list. Lets clients cache the city list locally and only
+// refetch when this has moved.
+model CityVersion {
+  id      Int @id @default(1)
+  version Int @default(1)
+}
+
 model Category {
   id       String       @id @default(uuid())
   name     String
@@ -169,6 +179,10 @@ model Category {
   // تخفیف‌یاب discovery map; null falls back to the app's default pin color.
   color    String?
   type     CategoryType @default(GENERAL)
+  // Display order among sibling categories (lower first), matching the
+  // Figma design's category ordering rather than alphabetical. Ties broken
+  // by name.
+  order    Int          @default(0)
   // Posting fee in Toman for ads created directly under this category (only
   // meaningful on a root category, e.g. استخدامی/تخفیف‌یاب); null/0 means
   // free. Resolved by AdvertisementsService.create by walking up to the
@@ -185,6 +199,15 @@ model Category {
 
   @@index([parentId])
   @@index([type])
+}
+
+// Single-row counter (id is always 1) bumped every time a category is
+// created/updated/deleted, or the seed script re-syncs the tree. Clients
+// poll this cheap endpoint instead of refetching the full category tree on
+// every launch — see CategoriesService.bumpVersion/getVersion.
+model CategoryVersion {
+  id      Int @id @default(1)
+  version Int @default(1)
 }
 
 model Banner {
@@ -421,6 +444,8 @@ model Job {
   email        String?
   banner       String?
   logo         String?
+  lat          Float?
+  lng          Float?
 
   paymentStatus      PaymentStatus @default(PENDING)
   paymentConfirmedAt DateTime?
@@ -586,4 +611,13 @@ model AttributeOption {
 
   @@unique([groupKey, label])
   @@index([groupKey])
+}
+
+// Single-row counter (id is always 1), same pattern as CategoryVersion —
+// bumped whenever any AttributeOption is created/updated/deleted, or the
+// seed script re-syncs the lists. Lets clients cache the full option list
+// locally and only refetch when this has moved.
+model AttributeOptionVersion {
+  id      Int @id @default(1)
+  version Int @default(1)
 }

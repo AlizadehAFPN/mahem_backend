@@ -28,6 +28,14 @@ export class CitiesController {
     return this.citiesService.findAll();
   }
 
+  // Must stay above the `:id` route below, or Nest would match this as
+  // findOne('version') instead.
+  @Public()
+  @Get('version')
+  getVersion() {
+    return this.citiesService.getVersion();
+  }
+
   @Public()
   @Get(':id')
   findOne(@Param('id') id: string) {

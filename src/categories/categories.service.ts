@@ -11,7 +11,7 @@ export class CategoriesService {
   findAll(type?: CategoryType) {
     return this.prisma.category.findMany({
       where: type ? { type } : undefined,
-      orderBy: { name: 'asc' },
+      orderBy: [{ order: 'asc' }, { name: 'asc' }],
     });
   }
 
@@ -23,9 +23,29 @@ export class CategoriesService {
     return category;
   }
 
+  // Cheap poll target for clients that cache the category tree locally
+  // (see the RN app's CategoriesSyncBridge) — bumped by bumpVersion()
+  // whenever a category is created/updated/deleted, so a client only
+  // refetches the full tree when this number has actually moved.
+  async getVersion() {
+    const row = await this.prisma.categoryVersion.findUnique({ where: { id: 1 } });
+    return { version: row?.version ?? 1 };
+  }
+
+  private bumpVersion() {
+    return this.prisma.categoryVersion.update({
+      where: { id: 1 },
+      data: { version: { increment: 1 } },
+    });
+  }
+
   async create(dto: CreateCategoryDto) {
     await this.assertParentExists(dto.parentId, dto.type ?? CategoryType.GENERAL);
-    return this.prisma.category.create({ data: dto });
+    const [category] = await this.prisma.$transaction([
+      this.prisma.category.create({ data: dto }),
+      this.bumpVersion(),
+    ]);
+    return category;
   }
 
   async update(id: string, dto: UpdateCategoryDto) {
@@ -34,12 +54,19 @@ export class CategoriesService {
     if (dto.parentId === id) {
       throw new BadRequestException('A category cannot be its own parent');
     }
-    return this.prisma.category.update({ where: { id }, data: dto });
+    const [category] = await this.prisma.$transaction([
+      this.prisma.category.update({ where: { id }, data: dto }),
+      this.bumpVersion(),
+    ]);
+    return category;
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    await this.prisma.category.delete({ where: { id } });
+    await this.prisma.$transaction([
+      this.prisma.category.delete({ where: { id } }),
+      this.bumpVersion(),
+    ]);
   }
 
   // Categories may be nested at most 3 levels deep (group -> category ->

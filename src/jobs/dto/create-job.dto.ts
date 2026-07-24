@@ -7,6 +7,7 @@ import {
   IsUrl,
   IsUUID,
   Length,
+  Max,
   Min,
 } from 'class-validator';
 
@@ -81,6 +82,20 @@ export class CreateJobDto {
   @IsOptional()
   @IsUrl({ require_tld: false })
   logo?: string;
+
+  @ApiPropertyOptional({ example: 35.6892 })
+  @IsOptional()
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat?: number;
+
+  @ApiPropertyOptional({ example: 51.389 })
+  @IsOptional()
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng?: number;
 
   @ApiProperty()
   @IsUUID()

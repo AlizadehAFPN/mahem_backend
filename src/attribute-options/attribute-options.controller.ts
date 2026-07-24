@@ -30,6 +30,12 @@ export class AttributeOptionsController {
     return this.attributeOptionsService.findActive(query.groupKey);
   }
 
+  @Public()
+  @Get('version')
+  getVersion() {
+    return this.attributeOptionsService.getVersion();
+  }
+
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)
   @Get('all')
   findAll(@Query() query: FindAttributeOptionsDto) {

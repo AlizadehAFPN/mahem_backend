@@ -460,21 +460,26 @@ function slugify(text: string): string {
 // slug (e.g. "real-estate-for-sale-residential-apartment") since the same
 // leaf title (e.g. "آپارتمان") legitimately repeats under different parents
 // in this data, and Category.slug must be globally unique.
+// `order` is each node's index among its siblings in the array above, which
+// is itself the Figma design's category ordering (see the source-of-truth
+// comments on adCategoryTree/offerCategories/businessCategoryNames) — so
+// preserving array order here is what keeps the app's category lists
+// matching Figma instead of falling back to alphabetical.
 async function seedCategoryTree(
   nodes: CategoryNode[],
   type: CategoryType,
   parentId: string | null,
   parentSlug: string,
 ) {
-  for (const node of nodes) {
+  for (const [order, node] of nodes.entries()) {
     const ownSlugPart = slugify(node.title);
     const slug = parentSlug ? `${parentSlug}-${ownSlugPart}` : ownSlugPart;
 
     const adFeeToman = node.adFeeToman ?? null;
     const category = await prisma.category.upsert({
       where: { slug },
-      update: { name: node.title, type, parentId, adFeeToman },
-      create: { name: node.title, slug, type, parentId, adFeeToman },
+      update: { name: node.title, type, parentId, adFeeToman, order },
+      create: { name: node.title, slug, type, parentId, adFeeToman, order },
     });
 
     if (node.subCategories?.length) {
@@ -508,20 +513,42 @@ async function main() {
     });
   }
 
+  // Re-running this seed is one of the two ways the city list changes in
+  // practice (the other being the admin panel, which bumps this itself —
+  // see CitiesService.bumpVersion). Clients cache the list locally and only
+  // refetch when this counter has moved.
+  await prisma.cityVersion.upsert({
+    where: { id: 1 },
+    create: { id: 1, version: 1 },
+    update: { version: { increment: 1 } },
+  });
+
   await seedCategoryTree(adCategoryTree, CategoryType.GENERAL, null, '');
 
-  for (const name of businessCategoryNames) {
+  for (const [order, name] of businessCategoryNames.entries()) {
     const slug = slugify(name);
     await prisma.category.upsert({
       where: { slug },
-      update: { name, type: CategoryType.JOB },
-      create: { name, slug, type: CategoryType.JOB },
+      update: { name, type: CategoryType.JOB, order },
+      create: { name, slug, type: CategoryType.JOB, order },
     });
   }
 
   console.log(
     `Seeded ${cityNames.length} cities, ${countTree(adCategoryTree)} general categories (up to 3 levels), ${businessCategoryNames.length} business/job categories.`,
   );
+
+  // Re-running this seed is one of the two ways the category tree changes
+  // in practice (the other being the admin panel, which bumps this itself —
+  // see CategoriesService.bumpVersion). Clients cache the tree locally and
+  // only refetch when this counter has moved, so a seed run that edits
+  // names/order/adFeeToman must bump it too, even though every upsert here
+  // bypasses CategoriesService entirely.
+  await prisma.categoryVersion.upsert({
+    where: { id: 1 },
+    create: { id: 1, version: 1 },
+    update: { version: { increment: 1 } },
+  });
 
   // Upserted (not wholesale-replaced like cities/categories above) so any
   // options an admin has already added via the admin panel survive re-runs
@@ -540,6 +567,14 @@ async function main() {
   console.log(
     `Seeded ${attributeOptionCount} attribute options across ${Object.keys(attributeOptionGroups).length} groups.`,
   );
+
+  // Same reasoning as cityVersion/categoryVersion above — this seed's
+  // upserts bypass AttributeOptionsService.bumpVersion entirely.
+  await prisma.attributeOptionVersion.upsert({
+    where: { id: 1 },
+    create: { id: 1, version: 1 },
+    update: { version: { increment: 1 } },
+  });
 
   const superAdminMobiles = (process.env.SUPER_ADMIN_MOBILES ?? '')
     .split(',')

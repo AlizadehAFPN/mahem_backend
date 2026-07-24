@@ -1,11 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Length,
   Matches,
+  Min,
 } from 'class-validator';
 import { CategoryType } from '../../generated/prisma/client';
 
@@ -40,6 +42,15 @@ export class CreateCategoryDto {
   @IsOptional()
   @IsEnum(CategoryType)
   type?: CategoryType;
+
+  @ApiPropertyOptional({
+    default: 0,
+    description: 'Display order among sibling categories (lower first).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  order?: number;
 
   @ApiPropertyOptional()
   @IsOptional()

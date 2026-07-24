@@ -39,17 +39,43 @@ export class AttributeOptionsService {
     return option;
   }
 
-  create(dto: CreateAttributeOptionDto) {
-    return this.prisma.attributeOption.create({ data: dto });
+  // Cheap poll target for clients that cache the full option list locally
+  // (see the RN app's AttributeOptionsSyncBridge) — bumped by bumpVersion()
+  // whenever an option is created/updated/deleted.
+  async getVersion() {
+    const row = await this.prisma.attributeOptionVersion.findUnique({ where: { id: 1 } });
+    return { version: row?.version ?? 1 };
+  }
+
+  private bumpVersion() {
+    return this.prisma.attributeOptionVersion.update({
+      where: { id: 1 },
+      data: { version: { increment: 1 } },
+    });
+  }
+
+  async create(dto: CreateAttributeOptionDto) {
+    const [option] = await this.prisma.$transaction([
+      this.prisma.attributeOption.create({ data: dto }),
+      this.bumpVersion(),
+    ]);
+    return option;
   }
 
   async update(id: string, dto: UpdateAttributeOptionDto) {
     await this.findOne(id);
-    return this.prisma.attributeOption.update({ where: { id }, data: dto });
+    const [option] = await this.prisma.$transaction([
+      this.prisma.attributeOption.update({ where: { id }, data: dto }),
+      this.bumpVersion(),
+    ]);
+    return option;
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    await this.prisma.attributeOption.delete({ where: { id } });
+    await this.prisma.$transaction([
+      this.prisma.attributeOption.delete({ where: { id } }),
+      this.bumpVersion(),
+    ]);
   }
 }

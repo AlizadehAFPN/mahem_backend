@@ -30,6 +30,14 @@ export class CategoriesController {
     return this.categoriesService.findAll(query.type);
   }
 
+  // Must stay above the `:id` route below, or Nest would match this as
+  // findOne('version') instead.
+  @Public()
+  @Get('version')
+  getVersion() {
+    return this.categoriesService.getVersion();
+  }
+
   @Public()
   @Get(':id')
   findOne(@Param('id') id: string) {
