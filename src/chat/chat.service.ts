@@ -9,8 +9,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 const conversationInclude = {
   advertisement: { select: { id: true, title: true, images: true } },
-  buyer: { select: { id: true, username: true, mobile: true } },
-  seller: { select: { id: true, username: true, mobile: true } },
+  buyer: { select: { id: true, username: true, mobile: true, avatar: true } },
+  seller: { select: { id: true, username: true, mobile: true, avatar: true } },
 } satisfies Prisma.ConversationInclude;
 
 @Injectable()
