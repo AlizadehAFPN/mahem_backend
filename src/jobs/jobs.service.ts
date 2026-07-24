@@ -24,7 +24,7 @@ import { UpdateJobDto } from './dto/update-job.dto';
 const listInclude = {
   category: true,
   city: true,
-  user: { select: { id: true, username: true } },
+  user: { select: { id: true, username: true, mobile: true } },
 } satisfies Prisma.JobInclude;
 
 const CONTENT_FIELDS = [

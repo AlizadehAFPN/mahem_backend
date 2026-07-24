@@ -24,7 +24,7 @@ import { UpdateStoreDto } from './dto/update-store.dto';
 const listInclude = {
   category: true,
   city: true,
-  user: { select: { id: true, username: true } },
+  user: { select: { id: true, username: true, mobile: true } },
 } satisfies Prisma.StoreInclude;
 
 const CONTENT_FIELDS = [

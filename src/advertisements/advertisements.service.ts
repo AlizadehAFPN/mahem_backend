@@ -30,7 +30,7 @@ import { UpdateAdvertisementDto } from './dto/update-advertisement.dto';
 const listInclude = {
   category: true,
   city: true,
-  user: { select: { id: true, username: true, avatar: true } },
+  user: { select: { id: true, username: true, mobile: true, avatar: true } },
   store: { select: { id: true, name: true, logo: true } },
 } satisfies Prisma.AdvertisementInclude;
 
