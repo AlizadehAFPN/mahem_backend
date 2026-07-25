@@ -21,7 +21,13 @@ const userSelect = {
   createdAt: true,
   updatedAt: true,
   _count: {
-    select: { advertisements: true, stores: true, jobs: true, bookmarks: true },
+    select: {
+      advertisements: true,
+      stores: true,
+      jobs: true,
+      bookmarks: true,
+      deviceTokens: true,
+    },
   },
 } satisfies Prisma.UserSelect;
 
@@ -67,12 +73,42 @@ export class AdminUsersService {
     return user;
   }
 
+  // Registered push devices for a user, newest-updated first. The raw FCM
+  // token is deliberately NOT returned — only human-readable metadata the
+  // admin panel shows.
+  async listDevices(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return this.prisma.deviceToken.findMany({
+      where: { userId: id },
+      select: {
+        id: true,
+        platform: true,
+        deviceName: true,
+        deviceModel: true,
+        osName: true,
+        osVersion: true,
+        appVersion: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
   async updateRole(
     actingUser: AuthenticatedUser,
     targetId: string,
     dto: UpdateUserRoleDto,
   ) {
-    const target = await this.prisma.user.findUnique({ where: { id: targetId } });
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+    });
     if (!target) {
       throw new NotFoundException('User not found');
     }

@@ -29,21 +29,49 @@ export class AdminNotificationsService {
       body: dto.body,
     });
 
-    const tokens = target.deviceTokens.map(t => t.token);
+    const tokens = target.deviceTokens.map((t) => t.token);
     const result = await this.pushService.sendToTokens(tokens, {
       title: dto.title,
       body: dto.body,
     });
     await this.pruneInvalidTokens(result.invalidTokens);
 
-    return { notified: true, pushSuccessCount: result.successCount };
+    return {
+      notified: true,
+      deviceCount: tokens.length,
+      pushSuccessCount: result.successCount,
+      pushFailureCount: result.failureCount,
+    };
+  }
+
+  // Sends a real push to the acting admin's OWN devices so they can verify,
+  // on their phone, that delivery works end-to-end. Does not write a stored
+  // notification row — this is a diagnostic ping, not an announcement.
+  async sendTestToSelf(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { deviceTokens: { select: { token: true } } },
+    });
+    const tokens = user?.deviceTokens.map((t) => t.token) ?? [];
+    const result = await this.pushService.sendToTokens(tokens, {
+      title: 'نوتیفیکیشن تست ✅',
+      body: 'اگر این پیام را می‌بینید، ارسال نوتیفیکیشن به این دستگاه کار می‌کند.',
+    });
+    await this.pruneInvalidTokens(result.invalidTokens);
+
+    return {
+      pushEnabled: this.pushService.enabled,
+      deviceCount: tokens.length,
+      pushSuccessCount: result.successCount,
+      pushFailureCount: result.failureCount,
+    };
   }
 
   async broadcast(dto: SendNotificationDto) {
     const users = await this.prisma.user.findMany({ select: { id: true } });
 
     await this.prisma.notification.createMany({
-      data: users.map(u => ({
+      data: users.map((u) => ({
         userId: u.id,
         type: NotificationType.ADMIN_MESSAGE,
         title: dto.title,
@@ -55,14 +83,19 @@ export class AdminNotificationsService {
       select: { token: true },
     });
     const result = await this.pushService.sendToTokens(
-      deviceTokens.map(t => t.token),
+      deviceTokens.map((t) => t.token),
       { title: dto.title, body: dto.body },
     );
     await this.pruneInvalidTokens(result.invalidTokens);
 
     return {
       usersNotified: users.length,
+      // How many devices we actually attempted / reached. usersNotified counts
+      // stored in-app notifications; these count real push delivery so the
+      // admin can tell when almost no one has a registered device.
+      deviceCount: deviceTokens.length,
       pushSuccessCount: result.successCount,
+      pushFailureCount: result.failureCount,
     };
   }
 

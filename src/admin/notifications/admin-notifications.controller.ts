@@ -1,6 +1,8 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
+import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Role } from '../../generated/prisma/client';
 import { AdminNotificationsService } from './admin-notifications.service';
 import { SendNotificationDto } from './dto/send-notification.dto';
@@ -22,5 +24,11 @@ export class AdminNotificationsController {
   @Post('broadcast')
   broadcast(@Body() dto: SendNotificationDto) {
     return this.adminNotificationsService.broadcast(dto);
+  }
+
+  // Sends a real test push to the calling admin's own registered devices.
+  @Post('test')
+  sendTest(@CurrentUser() user: AuthenticatedUser) {
+    return this.adminNotificationsService.sendTestToSelf(user.id);
   }
 }

@@ -25,6 +25,11 @@ export class AdminUsersController {
     return this.adminUsersService.findOne(id);
   }
 
+  @Get(':id/devices')
+  listDevices(@Param('id') id: string) {
+    return this.adminUsersService.listDevices(id);
+  }
+
   // Only a super admin can change roles (promote to admin, revoke admin access).
   @Roles(Role.SUPER_ADMIN)
   @Patch(':id/role')
