@@ -5,6 +5,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Role } from '../../generated/prisma/client';
 import { AdminNotificationsService } from './admin-notifications.service';
+import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import { SendNotificationDto } from './dto/send-notification.dto';
 
 @ApiTags('admin/notifications')
@@ -22,7 +23,7 @@ export class AdminNotificationsController {
   }
 
   @Post('broadcast')
-  broadcast(@Body() dto: SendNotificationDto) {
+  broadcast(@Body() dto: BroadcastNotificationDto) {
     return this.adminNotificationsService.broadcast(dto);
   }
 

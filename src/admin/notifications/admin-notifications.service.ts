@@ -1,8 +1,9 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { NotificationType } from '../../generated/prisma/client';
+import { NotificationType, Prisma } from '../../generated/prisma/client';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PushService } from '../../push/push.service';
+import { BroadcastNotificationDto } from './dto/broadcast-notification.dto';
 import { SendNotificationDto } from './dto/send-notification.dto';
 
 @Injectable()
@@ -67,8 +68,23 @@ export class AdminNotificationsService {
     };
   }
 
-  async broadcast(dto: SendNotificationDto) {
-    const users = await this.prisma.user.findMany({ select: { id: true } });
+  async broadcast(dto: BroadcastNotificationDto) {
+    // Optional city filter — when set, only users (and their devices) in that
+    // city are targeted. Validate the city so a typo doesn't silently reach 0
+    // users.
+    const cityId = dto.cityId?.trim() || undefined;
+    if (cityId) {
+      const city = await this.prisma.city.findUnique({ where: { id: cityId } });
+      if (!city) {
+        throw new NotFoundException('City not found');
+      }
+    }
+    const userWhere: Prisma.UserWhereInput = cityId ? { cityId } : {};
+
+    const users = await this.prisma.user.findMany({
+      where: userWhere,
+      select: { id: true },
+    });
 
     await this.prisma.notification.createMany({
       data: users.map((u) => ({
@@ -80,6 +96,8 @@ export class AdminNotificationsService {
     });
 
     const deviceTokens = await this.prisma.deviceToken.findMany({
+      // Scope tokens to the same targeted users when a city is selected.
+      where: cityId ? { user: { cityId } } : {},
       select: { token: true },
     });
     const result = await this.pushService.sendToTokens(
