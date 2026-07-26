@@ -1,14 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { extname, join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { AppConfig } from '../config/configuration';
 
 const UPLOADS_DIR = join(process.cwd(), 'uploads');
 
 @Injectable()
 export class UploadsService {
+  private readonly logger = new Logger(UploadsService.name);
   private readonly appConfig: AppConfig;
 
   constructor(configService: ConfigService) {
@@ -21,5 +22,49 @@ export class UploadsService {
     await writeFile(join(UPLOADS_DIR, filename), file.buffer);
 
     return { url: `${this.appConfig.publicUrl}/uploads/${filename}` };
+  }
+
+  // Maps a stored image value (a full `.../uploads/<file>` URL, or a bare
+  // filename) to the file on disk, guarding against path traversal by only
+  // ever using the basename. Returns null for values that don't point at an
+  // upload we manage (e.g. an external URL with no /uploads/ segment).
+  private resolveUploadPath(stored: string): string | null {
+    if (!stored) return null;
+    const marker = '/uploads/';
+    const idx = stored.lastIndexOf(marker);
+    const raw = idx >= 0 ? stored.slice(idx + marker.length) : stored;
+    // Drop any query string and reduce to a plain filename.
+    const name = basename(raw.split('?')[0].split('#')[0]);
+    if (!name || name === '.' || name === '..') return null;
+    return join(UPLOADS_DIR, name);
+  }
+
+  // Best-effort deletion of uploaded files by their stored URL/path. Missing
+  // files are ignored so this never blocks the caller (e.g. user deletion).
+  // Returns how many files were actually removed.
+  async removeByUrls(
+    urls: Array<string | null | undefined>,
+  ): Promise<number> {
+    let removed = 0;
+    await Promise.all(
+      urls.map(async (url) => {
+        if (!url) return;
+        const path = this.resolveUploadPath(url);
+        if (!path) return;
+        try {
+          await unlink(path);
+          removed += 1;
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          // ENOENT (already gone) is expected and fine; log anything else.
+          if (code !== 'ENOENT') {
+            this.logger.warn(
+              `Failed to delete upload ${path}: ${(err as Error).message}`,
+            );
+          }
+        }
+      }),
+    );
+    return removed;
   }
 }

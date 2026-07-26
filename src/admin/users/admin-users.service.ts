@@ -7,6 +7,7 @@ import {
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Prisma, Role } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UploadsService } from '../../uploads/uploads.service';
 import { FindAdminUsersDto } from './dto/find-admin-users.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 
@@ -33,7 +34,10 @@ const userSelect = {
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly uploadsService: UploadsService,
+  ) {}
 
   async findAll({ search, role, page = 1, limit = 20 }: FindAdminUsersDto) {
     const where: Prisma.UserWhereInput = {
@@ -151,7 +155,7 @@ export class AdminUsersService {
   async deleteUser(actingUser: AuthenticatedUser, targetId: string) {
     const target = await this.prisma.user.findUnique({
       where: { id: targetId },
-      select: { id: true, mobile: true, role: true },
+      select: { id: true, mobile: true, role: true, avatar: true },
     });
     if (!target) {
       throw new NotFoundException('User not found');
@@ -165,6 +169,30 @@ export class AdminUsersService {
       );
     }
 
+    // Collect every uploaded image the user owns BEFORE the cascade removes
+    // the rows, so we can delete the files from disk afterwards: their avatar,
+    // all advertisement images, and each store's/job's images, logo and banner.
+    const [ads, stores, jobs] = await Promise.all([
+      this.prisma.advertisement.findMany({
+        where: { userId: targetId },
+        select: { images: true },
+      }),
+      this.prisma.store.findMany({
+        where: { userId: targetId },
+        select: { images: true, logo: true, banner: true },
+      }),
+      this.prisma.job.findMany({
+        where: { userId: targetId },
+        select: { banner: true, logo: true },
+      }),
+    ]);
+    const imageUrls: Array<string | null> = [
+      target.avatar,
+      ...ads.flatMap((a) => a.images),
+      ...stores.flatMap((s) => [...s.images, s.logo, s.banner]),
+      ...jobs.flatMap((j) => [j.banner, j.logo]),
+    ];
+
     await this.prisma.$transaction([
       this.prisma.advertisementView.deleteMany({
         where: { viewerId: targetId },
@@ -175,6 +203,10 @@ export class AdminUsersService {
       this.prisma.user.delete({ where: { id: targetId } }),
     ]);
 
-    return { deleted: true };
+    // Files are deleted only after the DB rows are gone (best-effort — missing
+    // files are ignored and never fail the deletion).
+    const deletedFiles = await this.uploadsService.removeByUrls(imageUrls);
+
+    return { deleted: true, deletedFiles };
   }
 }
