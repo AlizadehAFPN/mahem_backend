@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { Roles } from '../../auth/decorators/roles.decorator';
@@ -39,5 +47,12 @@ export class AdminUsersController {
     @Body() dto: UpdateUserRoleDto,
   ) {
     return this.adminUsersService.updateRole(user, id, dto);
+  }
+
+  // Permanently deletes the user and all of their data (super admin only).
+  @Roles(Role.SUPER_ADMIN)
+  @Delete(':id')
+  remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.adminUsersService.deleteUser(user, id);
   }
 }

@@ -132,4 +132,49 @@ export class AdminUsersService {
       select: userSelect,
     });
   }
+
+  // Permanently deletes a user and every trace of their activity. All owned
+  // rows — advertisements, stores, jobs, bookmarks, reports, notifications,
+  // device tokens, ratings, discount-alert preferences, conversations and
+  // messages — are removed by ON DELETE CASCADE (verified against the DB FKs),
+  // which also cascades their own children (views/ratings/bookmarks/reports on
+  // the user's ads, etc.). The only rows that would otherwise survive as
+  // SET NULL are the views this user made on other people's listings and the
+  // OTP codes tied to their mobile, so those are purged explicitly first.
+  //
+  // Actor references on OTHER users' data (reviewedBy/paymentConfirmedBy) and
+  // global expiry settings (updatedBy) are intentionally left as SET NULL —
+  // deleting those would destroy content that belongs to other users.
+  //
+  // Irreversible: guarded so an admin cannot delete themselves or a super
+  // admin (demote first).
+  async deleteUser(actingUser: AuthenticatedUser, targetId: string) {
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true, mobile: true, role: true },
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+    if (actingUser.id === targetId) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+    if (target.role === Role.SUPER_ADMIN) {
+      throw new BadRequestException(
+        'A super admin cannot be deleted; demote them to a normal role first',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.advertisementView.deleteMany({
+        where: { viewerId: targetId },
+      }),
+      this.prisma.storeView.deleteMany({ where: { viewerId: targetId } }),
+      this.prisma.jobView.deleteMany({ where: { viewerId: targetId } }),
+      this.prisma.otpCode.deleteMany({ where: { mobile: target.mobile } }),
+      this.prisma.user.delete({ where: { id: targetId } }),
+    ]);
+
+    return { deleted: true };
+  }
 }
