@@ -15,6 +15,7 @@ const userSelect = {
   id: true,
   mobile: true,
   username: true,
+  avatar: true,
   sex: true,
   role: true,
   cityId: true,
@@ -171,8 +172,9 @@ export class AdminUsersService {
 
     // Collect every uploaded image the user owns BEFORE the cascade removes
     // the rows, so we can delete the files from disk afterwards: their avatar,
-    // all advertisement images, and each store's/job's images, logo and banner.
-    const [ads, stores, jobs] = await Promise.all([
+    // all advertisement images, each store's/job's images, logo and banner, and
+    // every image they sent in a chat.
+    const [ads, stores, jobs, imageMessages] = await Promise.all([
       this.prisma.advertisement.findMany({
         where: { userId: targetId },
         select: { images: true },
@@ -185,12 +187,17 @@ export class AdminUsersService {
         where: { userId: targetId },
         select: { banner: true, logo: true },
       }),
+      this.prisma.message.findMany({
+        where: { senderId: targetId, imageUrl: { not: null } },
+        select: { imageUrl: true },
+      }),
     ]);
     const imageUrls: Array<string | null> = [
       target.avatar,
       ...ads.flatMap((a) => a.images),
       ...stores.flatMap((s) => [...s.images, s.logo, s.banner]),
       ...jobs.flatMap((j) => [j.banner, j.logo]),
+      ...imageMessages.map((m) => m.imageUrl),
     ];
 
     await this.prisma.$transaction([
