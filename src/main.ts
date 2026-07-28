@@ -16,15 +16,26 @@ async function bootstrap() {
   // crossOriginResourcePolicy relaxed to 'cross-origin': uploaded images are
   // served here but rendered by other origins (RN app, admin panel), and
   // helmet's 'same-origin' default would make browsers block those <img> loads.
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+  //
+  // upgrade-insecure-requests is dropped because this deployment is served over
+  // plain HTTP: the directive makes browsers rewrite Swagger UI's own asset URLs
+  // to https://<host>:3000/..., where nothing is listening, leaving a blank page.
+  // Restore it once the API sits behind TLS.
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: {
+        directives: { 'upgrade-insecure-requests': null },
+      },
+    }),
+  );
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
   app.setGlobalPrefix(appConfig.apiPrefix);
   app.enableCors({
-    origin: appConfig.corsOrigin === '*' ? true : appConfig.corsOrigin.split(','),
+    origin:
+      appConfig.corsOrigin === '*' ? true : appConfig.corsOrigin.split(','),
   });
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, transform: true }),
-  );
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
 
   const swaggerConfig = new DocumentBuilder()
