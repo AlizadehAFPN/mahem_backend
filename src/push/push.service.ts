@@ -1,10 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import {
-  App,
-  ServiceAccount,
-  cert,
-  initializeApp,
-} from 'firebase-admin/app';
+import { App, ServiceAccount, cert, initializeApp } from 'firebase-admin/app';
 import { getMessaging } from 'firebase-admin/messaging';
 
 export interface PushPayload {
@@ -48,7 +43,9 @@ export class PushService implements OnModuleInit {
       // Named app so it never collides with a default app another lib might
       // create.
       this.app = initializeApp({ credential }, 'mahem-push');
-      this.logger.log('Firebase Admin initialized — push notifications enabled.');
+      this.logger.log(
+        'Firebase Admin initialized — push notifications enabled.',
+      );
     } catch (err) {
       this.logger.error(
         `Failed to initialize Firebase Admin; push disabled: ${
@@ -62,7 +59,10 @@ export class PushService implements OnModuleInit {
     return !!this.app;
   }
 
-  async sendToTokens(tokens: string[], payload: PushPayload): Promise<PushResult> {
+  async sendToTokens(
+    tokens: string[],
+    payload: PushPayload,
+  ): Promise<PushResult> {
     const empty: PushResult = {
       successCount: 0,
       failureCount: 0,

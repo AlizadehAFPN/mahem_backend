@@ -27,10 +27,26 @@ services:
       # Overrides the .env value so the app reaches Postgres over the
       # internal compose network instead of the host-mapped 5433 port.
       DATABASE_URL: postgresql://mahem:mahem@postgres:5432/mahem?schema=public
+      # Pinned here, not left to .env. The Dockerfile already sets
+      # NODE_ENV=production, but `env_file` is applied *after* the image's own
+      # ENV, so a .env copied from a developer machine silently put the
+      # deployed container back into development mode. `environment` wins over
+      # `env_file`, so this holds regardless of what the server's .env says.
+      NODE_ENV: production
     ports:
       - '3000:3000'
     volumes:
       - mahem_uploads:/app/uploads
+      # The Firebase service account PushService reads (its path comes from
+      # FIREBASE_SERVICE_ACCOUNT in .env). Gitignored, so it isn't in the image
+      # and isn't in a clone either — it has to be placed next to this file on
+      # the host and mounted in. Without the mount PushService initializes
+      # disabled and every notification silently stops being delivered.
+      #
+      # Added here after the deployed server was found carrying this line while
+      # the committed file did not: the two had drifted, so copying this file
+      # onto the server would have removed the mount.
+      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     depends_on:
       postgres:
         condition: service_healthy

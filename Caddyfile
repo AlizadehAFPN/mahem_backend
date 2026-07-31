@@ -1,3 +1,24 @@
-2-28-2-151.sslip.io {
-	reverse_proxy app:3000
-}
+# No site is configured, on purpose.
+#
+# This file used to hold `2-28-2-151.sslip.io`, and Caddy happily obtained a
+# Let's Encrypt certificate for it — but sslip.io is filtered in Iran, so that
+# name does not resolve for real users and the app cannot reach the API through
+# it at all. The entry outlived the decision to stop using it, was later found
+# here still answering 200s, and was mistakenly wired back into the app on that
+# basis. It is deleted rather than commented out so that cannot happen again.
+#
+# The app talks to the API directly on http://2.28.2.151:3000 — the `app`
+# service publishes that port itself (see docker-compose.yml), so nothing is
+# proxied through Caddy today.
+#
+# When a real domain exists — a `.ir` one, which is not filtered — one block
+# brings the proxy and its TLS back:
+#
+#     api.example.ir {
+#         reverse_proxy app:3000
+#     }
+#
+# Changing the origin also means updating APP_URL in .env and migrating the
+# absolute image URLs already stored in the database: UploadsService builds
+# them from APP_URL, so existing rows keep whatever origin was current when
+# they were written.

@@ -25,6 +25,21 @@ function conversationRoom(conversationId: string): string {
   return `conversation:${conversationId}`;
 }
 
+const IMAGE_MESSAGE_PREVIEW = 'تصویر فرستاد';
+
+// One-line summary of a message for the notification body: its text (clipped),
+// or a stand-in for an image-only message. A captioned image previews as the
+// caption — that reads better than prefixing every one of them.
+function messagePreview(
+  text: string | null,
+  imageUrl: string | null,
+): string {
+  if (!text) {
+    return imageUrl ? IMAGE_MESSAGE_PREVIEW : '';
+  }
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
 // Auth guards from the HTTP layer don't apply to WS gateways — the access
 // token is verified manually here using the same JwtService/secret as
 // JwtAccessStrategy, passed via the socket handshake instead of a header.
@@ -61,10 +76,12 @@ export class ChatGateway implements OnGatewayConnection {
         payload.sub,
       );
       await Promise.all(
-        conversationIds.map(id => client.join(conversationRoom(id))),
+        conversationIds.map((id) => client.join(conversationRoom(id))),
       );
     } catch (error) {
-      this.logger.warn(`Rejected socket connection: ${(error as Error).message}`);
+      this.logger.warn(
+        `Rejected socket connection: ${(error as Error).message}`,
+      );
       client.disconnect(true);
     }
   }
@@ -84,10 +101,13 @@ export class ChatGateway implements OnGatewayConnection {
     await client.join(conversationRoom(data.conversationId));
   }
 
+  // `text` and `imageUrl` are both optional individually — ChatService rejects
+  // the payload only if neither is present.
   @SubscribeMessage('message:send')
   async handleMessage(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { conversationId: string; text: string },
+    @MessageBody()
+    data: { conversationId: string; text?: string; imageUrl?: string },
   ) {
     const userId = client.data.userId as string | undefined;
     if (!userId) {
@@ -101,22 +121,31 @@ export class ChatGateway implements OnGatewayConnection {
     const message = await this.chatService.sendMessage(
       userId,
       data.conversationId,
-      data.text,
+      { text: data.text, imageUrl: data.imageUrl },
     );
 
-    this.server.to(conversationRoom(data.conversationId)).emit('message:new', message);
+    this.server
+      .to(conversationRoom(data.conversationId))
+      .emit('message:new', message);
 
     const recipientId =
-      conversation.buyerId === userId ? conversation.sellerId : conversation.buyerId;
+      conversation.buyerId === userId
+        ? conversation.sellerId
+        : conversation.buyerId;
     const notification = await this.notificationsService.create({
       userId: recipientId,
       type: NotificationType.NEW_CHAT_MESSAGE,
       title: 'پیام جدید',
-      body: message.text.length > 200 ? `${message.text.slice(0, 200)}…` : message.text,
+      // An image sent without a caption has no text to preview, and the
+      // notification list / push payload are text-only — so it gets a fixed
+      // stand-in instead of an empty body.
+      body: messagePreview(message.text, message.imageUrl),
       entityType: 'Conversation',
       entityId: data.conversationId,
     });
-    this.server.to(userRoom(recipientId)).emit('notification:new', notification);
+    this.server
+      .to(userRoom(recipientId))
+      .emit('notification:new', notification);
 
     return message;
   }

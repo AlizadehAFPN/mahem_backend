@@ -24,6 +24,43 @@ export class AuthService {
     this.jwtConfig = configService.getOrThrow<JwtConfig>('jwt');
   }
 
+  // Lets the app's sign-up screen say "you already have an account, sign in
+  // instead" before an SMS is sent, rather than after — verifyOtp upserts on
+  // `mobile`, so on its own it can't tell the two cases apart.
+  //
+  // Advisory only for `username`: unlike `mobile` there is no unique index
+  // behind it, so two people submitting the same name at the same moment can
+  // both be told it's free. It is a nicer error message, not a constraint.
+  async checkAvailability({
+    mobile,
+    username,
+  }: {
+    mobile?: string;
+    username?: string;
+  }) {
+    const [mobileOwner, usernameOwner] = await Promise.all([
+      mobile
+        ? this.prisma.user.findUnique({
+            where: { mobile },
+            select: { id: true },
+          })
+        : null,
+      username
+        ? this.prisma.user.findFirst({
+            // Case-insensitive: "Ali" and "ali" are the same display name to
+            // everyone reading it, so treat them as taken by each other.
+            where: { username: { equals: username, mode: 'insensitive' } },
+            select: { id: true },
+          })
+        : null,
+    ]);
+
+    return {
+      mobileTaken: !!mobileOwner,
+      usernameTaken: !!usernameOwner,
+    };
+  }
+
   async requestOtp(mobile: string) {
     const code = generateOtpCode(this.otpConfig.codeLength);
     const expiresAt = new Date(Date.now() + this.otpConfig.ttlSeconds * 1000);
@@ -122,11 +159,13 @@ export class AuthService {
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(payload, {
         secret: this.jwtConfig.accessSecret,
-        expiresIn: this.jwtConfig.accessExpiresIn as JwtSignOptions['expiresIn'],
+        expiresIn: this.jwtConfig
+          .accessExpiresIn as JwtSignOptions['expiresIn'],
       }),
       this.jwtService.signAsync(payload, {
         secret: this.jwtConfig.refreshSecret,
-        expiresIn: this.jwtConfig.refreshExpiresIn as JwtSignOptions['expiresIn'],
+        expiresIn: this.jwtConfig
+          .refreshExpiresIn as JwtSignOptions['expiresIn'],
       }),
     ]);
 

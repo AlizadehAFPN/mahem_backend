@@ -13,7 +13,11 @@ const listInclude = {
 export class ReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(advertisementId: string, reporterId: string, dto: CreateReportDto) {
+  async create(
+    advertisementId: string,
+    reporterId: string,
+    dto: CreateReportDto,
+  ) {
     const advertisement = await this.prisma.advertisement.findUnique({
       where: { id: advertisementId },
       select: { id: true },
@@ -27,7 +31,12 @@ export class ReportsService {
     });
   }
 
-  async adminFindAll({ status, advertisementId, page = 1, limit = 20 }: FindAdminReportsDto) {
+  async adminFindAll({
+    status,
+    advertisementId,
+    page = 1,
+    limit = 20,
+  }: FindAdminReportsDto) {
     const where = {
       ...(status ? { status } : {}),
       ...(advertisementId ? { advertisementId } : {}),

@@ -20,7 +20,10 @@ export class NotificationsService {
     return this.prisma.notification.create({ data: input });
   }
 
-  async findMine(userId: string, { page = 1, limit = 20 }: FindNotificationsDto) {
+  async findMine(
+    userId: string,
+    { page = 1, limit = 20 }: FindNotificationsDto,
+  ) {
     const where = { userId };
     const [items, total, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
@@ -48,5 +51,13 @@ export class NotificationsService {
       where: { userId, isRead: false },
       data: { isRead: true },
     });
+  }
+
+  // Dismissing a message from the in-app پیام‌ها list. Scoped by userId so one
+  // user can never delete another's row, and idempotent (an already-deleted id
+  // is a no-op rather than a 404) — the app deletes optimistically, so a retry
+  // after a flaky connection must not surface as an error.
+  async remove(userId: string, id: string) {
+    await this.prisma.notification.deleteMany({ where: { id, userId } });
   }
 }

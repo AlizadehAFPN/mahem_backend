@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { isAdminRole } from '../auth/auth.util';
@@ -27,6 +28,15 @@ const listInclude = {
   user: { select: { id: true, username: true, mobile: true } },
 } satisfies Prisma.StoreInclude;
 
+// Store detail (findOne) additionally carries how many discount ads are posted
+// under the storefront: the admin panel shows it, and its delete confirmation
+// warns about that exact number since deleting a store deletes those ads too
+// (see remove()).
+const detailInclude = {
+  ...listInclude,
+  _count: { select: { advertisements: true } },
+} satisfies Prisma.StoreInclude;
+
 const CONTENT_FIELDS = [
   'name',
   'description',
@@ -39,6 +49,8 @@ const CONTENT_FIELDS = [
 
 @Injectable()
 export class StoresService {
+  private readonly logger = new Logger(StoresService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationsService: NotificationsService,
@@ -73,7 +85,7 @@ export class StoresService {
   async findOne(id: string, currentUser?: AuthenticatedUser) {
     const store = await this.prisma.store.findUnique({
       where: { id },
-      include: listInclude,
+      include: detailInclude,
     });
     if (!store) {
       throw new NotFoundException('Store not found');
@@ -85,6 +97,18 @@ export class StoresService {
       if (!isOwner && !isAdmin) {
         throw new NotFoundException('Store not found');
       }
+    } else {
+      // Record one row per public view — powers the admin analytics report
+      // (daily/weekly/monthly views per city). Mirrors AdvertisementView:
+      // viewerId is null for anonymous views; best-effort, never blocks the
+      // read.
+      await this.prisma.storeView
+        .create({ data: { storeId: id, viewerId: currentUser?.id } })
+        .catch((err) =>
+          this.logger.warn(
+            `failed to record StoreView for ${id}: ${(err as Error).message}`,
+          ),
+        );
     }
 
     return store;
@@ -92,6 +116,8 @@ export class StoresService {
 
   async update(userId: string, role: Role, id: string, dto: UpdateStoreDto) {
     const store = await this.assertOwnership(userId, role, id);
+    this.assertNotRejected(store.approvalStatus, role);
+    this.assertNotArchivedStatusChange(store.status, dto, role);
 
     if (dto.categoryId) {
       await this.assertCategoryExists(dto.categoryId);
@@ -101,7 +127,7 @@ export class StoresService {
     }
 
     const touchesContent = CONTENT_FIELDS.some(
-      field => dto[field] !== undefined,
+      (field) => dto[field] !== undefined,
     );
     const needsReReview = touchesContent && !isAdminRole(role);
 
@@ -122,9 +148,29 @@ export class StoresService {
     });
   }
 
+  // Deleting a storefront takes its whole catalogue with it: every discount
+  // ad posted under it (Advertisement.storeId) is deleted too. Those ads only
+  // exist because the store's subscription waived their posting fee, so
+  // leaving them behind would keep unpaid ads alive in the تخفیف‌یاب feed
+  // with no storefront to reach them from.
+  //
+  // The schema relation is onDelete: SetNull (an ad is perfectly valid
+  // without a store, e.g. a discount posted before the owner registered a
+  // storefront), so this cascade is explicit rather than a DB-level one —
+  // and runs in a transaction so we never end up having deleted the ads but
+  // not the store.
   async remove(userId: string, role: Role, id: string) {
     const store = await this.assertOwnership(userId, role, id);
-    await this.prisma.store.delete({ where: { id: store.id } });
+    const deletedAds = await this.prisma.$transaction(async (tx) => {
+      const { count } = await tx.advertisement.deleteMany({
+        where: { storeId: store.id },
+      });
+      await tx.store.delete({ where: { id: store.id } });
+      return count;
+    });
+    this.logger.log(
+      `store ${store.id} deleted along with ${deletedAds} advertisement(s)`,
+    );
   }
 
   // Admin: lists stores across all owners/approval statuses.
@@ -132,7 +178,9 @@ export class StoresService {
     return this.paginate(
       {
         ...this.buildWhere(query),
-        ...(query.approvalStatus ? { approvalStatus: query.approvalStatus } : {}),
+        ...(query.approvalStatus
+          ? { approvalStatus: query.approvalStatus }
+          : {}),
       },
       query,
     );
@@ -189,21 +237,33 @@ export class StoresService {
   }
 
   // Confirms the current pending payment (initial subscription or a later
-  // renewal) and pushes subscriptionExpiresAt 30 days out from whichever is
-  // later: today, or the store's current expiry (so renewing early stacks
-  // on top of remaining time instead of shortening it).
+  // renewal) and pushes subscriptionExpiresAt out by StoreExpirySetting.
+  // expiryDays from whichever is later: today, or the store's current
+  // expiry (so renewing early stacks on top of remaining time instead of
+  // shortening it). Absent a configured setting, subscriptionExpiresAt is
+  // left untouched (mirrors AdvertisementsService's un-configured case).
+  // Also reactivates the store if it had auto-archived.
   async confirmPayment(adminId: string, id: string) {
     const store = await this.prisma.store.findUnique({ where: { id } });
     if (!store) {
       throw new NotFoundException('Store not found');
     }
-    const base =
-      store.subscriptionExpiresAt && store.subscriptionExpiresAt > new Date()
-        ? store.subscriptionExpiresAt
-        : new Date();
-    const subscriptionExpiresAt = new Date(
-      base.getTime() + 30 * 24 * 60 * 60 * 1000,
-    );
+
+    const setting = await this.prisma.storeExpirySetting.findUnique({
+      where: { id: 'singleton' },
+    });
+    let subscriptionExpiresAt: Date | undefined;
+    if (setting) {
+      const base =
+        store.subscriptionExpiresAt &&
+        store.subscriptionExpiresAt > new Date()
+          ? store.subscriptionExpiresAt
+          : new Date();
+      subscriptionExpiresAt = new Date(base);
+      subscriptionExpiresAt.setDate(
+        subscriptionExpiresAt.getDate() + setting.expiryDays,
+      );
+    }
 
     const updated = await this.prisma.store.update({
       where: { id },
@@ -211,7 +271,10 @@ export class StoresService {
         paymentStatus: PaymentStatus.PAID,
         paymentConfirmedAt: new Date(),
         paymentConfirmedById: adminId,
-        subscriptionExpiresAt,
+        ...(subscriptionExpiresAt ? { subscriptionExpiresAt } : {}),
+        ...(store.status === ListingStatus.ARCHIVED
+          ? { status: ListingStatus.ACTIVE }
+          : {}),
       },
       include: listInclude,
     });
@@ -233,7 +296,10 @@ export class StoresService {
   // not touch approvalStatus/subscriptionExpiresAt — those only change once
   // an admin actually confirms the payment.
   async renew(userId: string, role: Role, id: string) {
-    await this.assertOwnership(userId, role, id);
+    const store = await this.assertOwnership(userId, role, id);
+    if (store.approvalStatus !== ApprovalStatus.APPROVED) {
+      throw new ForbiddenException('فقط فروشگاه‌های تاییدشده قابل تمدید هستند');
+    }
     return this.prisma.store.update({
       where: { id },
       data: { paymentStatus: PaymentStatus.PENDING },
@@ -296,19 +362,56 @@ export class StoresService {
     return store;
   }
 
+  // A rejected store can no longer be edited/resubmitted by its owner — the
+  // only way forward is deleting it and registering a new one. Admins are
+  // exempt since they edit from the moderation panel, not to resubmit.
+  private assertNotRejected(approvalStatus: ApprovalStatus, role: Role) {
+    if (approvalStatus === ApprovalStatus.REJECTED && !isAdminRole(role)) {
+      throw new ForbiddenException(
+        'فروشگاه رد شده را نمی‌توان ویرایش کرد؛ لطفاً آن را حذف کرده و فروشگاه جدید ثبت کنید',
+      );
+    }
+  }
+
+  // An owner can never set status: ARCHIVED directly (see
+  // UpdateStoreDto's OWNER_SETTABLE_STATUSES), but without this guard they
+  // could send status: 'ACTIVE' on an already-archived store and bypass the
+  // whole subscription-expiry/renewal system for free. Reactivating an
+  // archived store may only happen through renew() + an admin's
+  // confirmPayment.
+  private assertNotArchivedStatusChange(
+    status: ListingStatus,
+    dto: { status?: ListingStatus },
+    role: Role,
+  ) {
+    if (
+      status === ListingStatus.ARCHIVED &&
+      dto.status !== undefined &&
+      !isAdminRole(role)
+    ) {
+      throw new ForbiddenException(
+        'فروشگاه آرشیوشده فقط با تمدید و تایید پرداخت مجدداً فعال می‌شود',
+      );
+    }
+  }
+
   private async assertCategoryExists(categoryId: string) {
     const category = await this.prisma.category.findUnique({
       where: { id: categoryId },
     });
     if (!category) {
-      throw new BadRequestException('categoryId does not reference an existing category');
+      throw new BadRequestException(
+        'categoryId does not reference an existing category',
+      );
     }
   }
 
   private async assertCityExists(cityId: string) {
     const city = await this.prisma.city.findUnique({ where: { id: cityId } });
     if (!city) {
-      throw new BadRequestException('cityId does not reference an existing city');
+      throw new BadRequestException(
+        'cityId does not reference an existing city',
+      );
     }
   }
 }

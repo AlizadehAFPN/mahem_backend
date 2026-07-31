@@ -17,7 +17,9 @@ export class CreateJobDto {
   @Length(3, 120)
   title: string;
 
-  @ApiProperty({ example: 'Looking for a NestJS developer with 3+ years of experience.' })
+  @ApiProperty({
+    example: 'Looking for a NestJS developer with 3+ years of experience.',
+  })
   @IsString()
   @Length(10, 5000)
   description: string;

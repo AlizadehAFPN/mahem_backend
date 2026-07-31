@@ -154,7 +154,9 @@ export class FindAdvertisementsDto {
   // string — the mobile forms send these as Number(...) precisely so this
   // works; ads created before that fix simply won't match a range filter.
 
-  @ApiPropertyOptional({ description: 'املاک: تعداد اتاق (exact label match, e.g. "دو")' })
+  @ApiPropertyOptional({
+    description: 'املاک: تعداد اتاق (exact label match, e.g. "دو")',
+  })
   @IsOptional()
   @IsString()
   rooms?: string;
@@ -251,18 +253,23 @@ export class FindAdvertisementsDto {
   brand?: string;
 
   @ApiPropertyOptional({
-    description: 'نوع آگهی (فروشی/اجاره‌ای/درخواستی — attributes.ad_type، مشترک بین همه‌ی دسته‌ها)',
+    description:
+      'نوع آگهی (فروشی/اجاره‌ای/درخواستی — attributes.ad_type، مشترک بین همه‌ی دسته‌ها)',
   })
   @IsOptional()
   @IsString()
   adType?: string;
 
-  @ApiPropertyOptional({ description: 'استخدامی: نوع قرارداد (exact label match)' })
+  @ApiPropertyOptional({
+    description: 'استخدامی: نوع قرارداد (exact label match)',
+  })
   @IsOptional()
   @IsString()
   contractType?: string;
 
-  @ApiPropertyOptional({ description: 'استخدامی: میزان تحصیلات (exact label match)' })
+  @ApiPropertyOptional({
+    description: 'استخدامی: میزان تحصیلات (exact label match)',
+  })
   @IsOptional()
   @IsString()
   education?: string;

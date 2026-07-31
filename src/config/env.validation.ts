@@ -75,9 +75,7 @@ export function validate(config: Record<string, unknown>) {
   });
 
   if (errors.length > 0) {
-    throw new Error(
-      `Invalid environment configuration:\n${errors.toString()}`,
-    );
+    throw new Error(`Invalid environment configuration:\n${errors.toString()}`);
   }
 
   return validatedConfig;

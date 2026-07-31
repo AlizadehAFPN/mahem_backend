@@ -64,9 +64,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
   }
 
-  private resolvePrismaError(
-    exception: Prisma.PrismaClientKnownRequestError,
-  ): { status: number; body: ErrorBody } {
+  private resolvePrismaError(exception: Prisma.PrismaClientKnownRequestError): {
+    status: number;
+    body: ErrorBody;
+  } {
     switch (exception.code) {
       case 'P2002':
         return {
@@ -79,7 +80,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       case 'P2025':
         return {
           status: HttpStatus.NOT_FOUND,
-          body: { statusCode: HttpStatus.NOT_FOUND, message: 'Record not found' },
+          body: {
+            statusCode: HttpStatus.NOT_FOUND,
+            message: 'Record not found',
+          },
         };
       case 'P2003':
         return {

@@ -29,7 +29,18 @@ async function bootstrap() {
       },
     }),
   );
-  app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
+  // Uploaded files are named after a randomUUID (see UploadsService), so a
+  // given URL's bytes never change — replacing an image always produces a new
+  // filename. That makes them safe to cache immutably, and the app depends on
+  // it: without a far-future max-age, express.static's default (maxAge 0 +
+  // ETag) forces a revalidation round-trip before any cached image can be
+  // painted, so the per-city splash screen couldn't render from disk on the
+  // very first frame of a cold launch.
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
+    maxAge: '365d',
+    immutable: true,
+  });
   app.setGlobalPrefix(appConfig.apiPrefix);
   app.enableCors({
     origin:

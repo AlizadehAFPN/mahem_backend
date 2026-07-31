@@ -28,6 +28,7 @@ enum CategoryType {
 enum ListingStatus {
   ACTIVE
   INACTIVE
+  ARCHIVED
 }
 
 enum ApprovalStatus {
@@ -36,9 +37,9 @@ enum ApprovalStatus {
   REJECTED
 }
 
-// Store/Job/StoreOffer listings require a fee; there is no payment gateway
-// integration yet, so payment is confirmed manually by an admin after
-// receiving a bank transfer (see admin confirm-payment endpoints).
+// Store/Job listings require a fee; there is no payment gateway integration
+// yet, so payment is confirmed manually by an admin after receiving a bank
+// transfer (see admin confirm-payment endpoints).
 enum PaymentStatus {
   PENDING
   PAID
@@ -66,8 +67,6 @@ enum NotificationType {
   STORE_REJECTED
   JOB_APPROVED
   JOB_REJECTED
-  STORE_OFFER_APPROVED
-  STORE_OFFER_REJECTED
   PAYMENT_CONFIRMED
   REPORT_REVIEWED
   NEW_CHAT_MESSAGE
@@ -75,49 +74,52 @@ enum NotificationType {
 }
 
 model User {
-  id        String   @id @default(uuid())
-  mobile    String   @unique
-  username  String?
-  avatar    String?
-  sex       Sex      @default(UNKNOWN)
-  role      Role     @default(USER)
-  cityId    String?
-  city      City?    @relation(fields: [cityId], references: [id])
+  id            String   @id @default(uuid())
+  mobile        String   @unique
+  username      String?
+  avatar        String?
+  sex           Sex      @default(UNKNOWN)
+  role          Role     @default(USER)
+  cityId        String?
+  city          City?    @relation(fields: [cityId], references: [id])
   // Last known device location, updated by the mobile app so the نزدیک‌من
   // discount push job can tell whether a newly-approved discount is within
   // this user's alert radius.
   lastLat       Float?
   lastLng       Float?
   alertRadiusKm Int      @default(5)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
-  refreshTokens  RefreshToken[]
-  advertisements Advertisement[]
-  stores         Store[]
-  jobs           Job[]
-  bookmarks      Bookmark[]
-  storeOffers    StoreOffer[]
-  reports        Report[]
-  notifications  Notification[]
-  deviceTokens   DeviceToken[]
-  ratings        Rating[]
-  discountAlerts DiscountAlertPreference[]
+  refreshTokens      RefreshToken[]
+  advertisements     Advertisement[]
+  stores             Store[]
+  jobs               Job[]
+  bookmarks          Bookmark[]
+  reports            Report[]
+  notifications      Notification[]
+  deviceTokens       DeviceToken[]
+  ratings            Rating[]
+  discountAlerts     DiscountAlertPreference[]
   advertisementViews AdvertisementView[]
+  storeViews         StoreView[]
+  jobViews           JobView[]
 
   reviewedAdvertisements Advertisement[] @relation("AdvertisementReviewedBy")
   reviewedStores         Store[]         @relation("StoreReviewedBy")
   reviewedJobs           Job[]           @relation("JobReviewedBy")
-  reviewedStoreOffers    StoreOffer[]    @relation("StoreOfferReviewedBy")
 
-  paymentConfirmedStores        Store[]         @relation("StorePaymentConfirmedBy")
-  paymentConfirmedJobs          Job[]           @relation("JobPaymentConfirmedBy")
-  paymentConfirmedStoreOffers   StoreOffer[]    @relation("StoreOfferPaymentConfirmedBy")
+  paymentConfirmedStores         Store[]         @relation("StorePaymentConfirmedBy")
+  paymentConfirmedJobs           Job[]           @relation("JobPaymentConfirmedBy")
   paymentConfirmedAdvertisements Advertisement[] @relation("AdvertisementPaymentConfirmedBy")
 
   conversationsAsBuyer  Conversation[] @relation("ConversationsAsBuyer")
   conversationsAsSeller Conversation[] @relation("ConversationsAsSeller")
   sentMessages          Message[]
+
+  adExpirySettingUpdates    AdExpirySetting[]
+  storeExpirySettingUpdates StoreExpirySetting[]
+  jobExpirySettingUpdates   JobExpirySetting[]
 
   @@index([cityId])
 }
@@ -150,13 +152,17 @@ model City {
   id        String   @id @default(uuid())
   name      String
   slug      String   @unique
+  // Town center, used to open the تخفیف‌یاب map directly on this city
+  // instead of a hardcoded default (see DiscountMapScreen) — null only for
+  // a city an admin created without setting it yet.
+  lat       Float?
+  lng       Float?
   createdAt DateTime @default(now())
 
   users          User[]
   advertisements Advertisement[]
   stores         Store[]
   jobs           Job[]
-  storeOffers    StoreOffer[]
   banners        Banner[]
   splashScreens  SplashScreen[]
 }
@@ -171,26 +177,28 @@ model CityVersion {
 }
 
 model Category {
-  id       String       @id @default(uuid())
-  name     String
-  slug     String       @unique
-  icon     String?
+  id         String       @id @default(uuid())
+  name       String
+  slug       String       @unique
+  icon       String?
   // Hex color (e.g. "#E53935") used to tint this category's pins on the
   // تخفیف‌یاب discovery map; null falls back to the app's default pin color.
-  color    String?
-  type     CategoryType @default(GENERAL)
+  color      String?
+  type       CategoryType @default(GENERAL)
   // Display order among sibling categories (lower first), matching the
   // Figma design's category ordering rather than alphabetical. Ties broken
   // by name.
-  order    Int          @default(0)
+  order      Int          @default(0)
   // Posting fee in Toman for ads created directly under this category (only
   // meaningful on a root category, e.g. استخدامی/تخفیف‌یاب); null/0 means
   // free. Resolved by AdvertisementsService.create by walking up to the
-  // root — see Advertisement.paymentStatus.
+  // root — see Advertisement.paymentStatus. One exception: a تخفیف‌یاب ad
+  // posted under a storefront the user owns (Advertisement.storeId) is free,
+  // since the Store subscription already paid for it.
   adFeeToman Int?
-  parentId String?
-  parent   Category?    @relation("CategoryToCategory", fields: [parentId], references: [id])
-  children Category[]   @relation("CategoryToCategory")
+  parentId   String?
+  parent     Category?    @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children   Category[]   @relation("CategoryToCategory")
 
   advertisements Advertisement[]
   stores         Store[]
@@ -235,6 +243,60 @@ model SplashScreen {
   updatedAt DateTime @updatedAt
 }
 
+// Single-row counter (id is always 1), same pattern as CityVersion — bumped
+// whenever any city's splash screen is created, replaced or deleted. The app
+// downloads every city's splash up front and keeps them, so this is what tells
+// it whether that cached set is still current: a launch that finds an
+// unchanged counter does no further work, and one that finds it moved
+// re-fetches the whole (tiny) table. Per-city polling isn't good enough here
+// because the image has to be on disk *before* the city is switched to, not
+// after.
+model SplashScreenVersion {
+  id      Int @id @default(1)
+  version Int @default(1)
+}
+
+// Single global row (fixed id) holding the default number of days a new
+// Advertisement stays active before auto-archiving — see
+// Advertisement.expiresAt. Only a SUPER_ADMIN may read/write this (see
+// AdminAdExpiryController). Absent (no row yet) means the feature hasn't
+// been configured, so new ads get no expiresAt.
+model AdExpirySetting {
+  id          String   @id @default("singleton")
+  expiryDays  Int
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+}
+
+// Single global row (fixed id) holding the number of days a Store
+// subscription is extended by each time an admin confirms payment (initial
+// or renewal) — see StoresService.confirmPayment. Absent (no row yet) means
+// the feature hasn't been configured, so confirmPayment leaves
+// subscriptionExpiresAt untouched. Mirrors AdExpirySetting's shape.
+model StoreExpirySetting {
+  id          String   @id @default("singleton")
+  expiryDays  Int
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+}
+
+// Single global row (fixed id) holding the number of days a Job posting
+// stays active before auto-archiving — see Job.expiresAt. Unlike
+// Advertisement/Store, a Job's initial expiresAt is granted unconditionally
+// at creation (Job has no real fee gate — see JobsService.confirmPayment
+// comment), so this setting drives both the initial grant and renewals.
+// Absent (no row yet) means the feature hasn't been configured, so new jobs
+// get no expiresAt.
+model JobExpirySetting {
+  id          String   @id @default("singleton")
+  expiryDays  Int
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+}
+
 model Advertisement {
   id              String         @id @default(uuid())
   title           String
@@ -249,6 +311,14 @@ model Advertisement {
   rejectionReason String?
   reviewedAt      DateTime?
 
+  // Set at creation from the current AdExpirySetting.expiryDays (see
+  // AdvertisementsService.create) — null means no expiry setting was active
+  // yet, so the ad never auto-archives. A SUPER_ADMIN can also push this out
+  // manually or archive the ad early (see AdminAdvertisementsController /
+  // AdvertisementExpiryService, which flips status to ARCHIVED once this
+  // passes).
+  expiresAt DateTime?
+
   // Denormalized aggregate of the moon ratings (see Rating), kept in sync on
   // each vote so lists/feeds can show the average without an extra query.
   ratingAvg   Float @default(0)
@@ -261,11 +331,13 @@ model Advertisement {
   attributes  Json?
 
   // Set at creation from the resolved root category's adFeeToman (see
-  // Category.adFeeToman): null means no fee was required (the vast
-  // majority of ads). There is no payment gateway — this is confirmed the
-  // same manual way as Store/Job/StoreOffer (admin confirm-payment
-  // endpoint after an out-of-band bank transfer). PENDING ads are excluded
-  // from the public listing (see AdvertisementsService.findAll) until PAID.
+  // Category.adFeeToman): null means no fee was required — the vast
+  // majority of ads, plus every تخفیف‌یاب discount posted under a storefront
+  // the user owns, whose Store subscription already covers it. There is no
+  // payment gateway — this is confirmed the same manual way as Store/Job
+  // (admin confirm-payment endpoint after an out-of-band bank transfer).
+  // PENDING ads are excluded from the public listing (see
+  // AdvertisementsService.findAll) until PAID.
   paymentStatus      PaymentStatus?
   paymentConfirmedAt DateTime?
 
@@ -277,8 +349,11 @@ model Advertisement {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Optional تخفیف‌یاب storefront this discount was posted under (see
-  // Store.subscriptionExpiresAt) — a discount ad is still valid on its own
-  // without one; this only powers the store's public offers grid.
+  // Store.subscriptionExpiresAt). A discount ad is perfectly valid without
+  // one — this does not change where the ad shows up (it stays in the
+  // ordinary تخفیف‌یاب feed and on the map either way), it only adds the
+  // store's own grid as a second way in, and waives the per-ad posting fee
+  // since the storefront subscription already covers it.
   storeId String?
   store   Store?  @relation(fields: [storeId], references: [id], onDelete: SetNull)
 
@@ -304,6 +379,7 @@ model Advertisement {
   @@index([approvalStatus])
   @@index([storeId])
   @@index([paymentStatus])
+  @@index([status, expiresAt])
 }
 
 // One row per ad view (see AdvertisementsService.findOne, same call site
@@ -323,20 +399,53 @@ model AdvertisementView {
 
   @@index([advertisementId, createdAt])
   @@index([viewerId])
+  @@index([createdAt])
+}
+
+// One row per store (فروشگاه/تخفیف‌یاب) detail view — same shape and call
+// site as AdvertisementView (recorded in StoresService.findOne when the
+// store is publicly visible). Powers the admin analytics report. viewerId is
+// null for anonymous views. Only created going forward.
+model StoreView {
+  id        String   @id @default(uuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  viewerId  String?
+  viewer    User?    @relation(fields: [viewerId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([storeId, createdAt])
+  @@index([viewerId])
+  @@index([createdAt])
+}
+
+// One row per job (بانک مشاغل) detail view — see JobsService.findOne. Mirrors
+// AdvertisementView; powers the admin analytics report.
+model JobView {
+  id        String   @id @default(uuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  viewerId  String?
+  viewer    User?    @relation(fields: [viewerId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
+  @@index([viewerId])
+  @@index([createdAt])
 }
 
 // A user's moon rating (1..5) for a discount advertisement. One row per
 // (user, advertisement); re-rating updates the same row. The parent
 // Advertisement keeps a denormalized ratingAvg/ratingCount updated on write.
 model Rating {
-  id              String   @id @default(uuid())
+  id              String        @id @default(uuid())
   value           Int
   userId          String
   user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   advertisementId String
   advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@unique([userId, advertisementId])
   @@index([advertisementId])
@@ -346,13 +455,21 @@ model Rating {
 // push notifications. Tokens are unique across users (a device belongs to one
 // signed-in user at a time); re-registering re-points the token to that user.
 model DeviceToken {
-  id        String   @id @default(uuid())
-  token     String   @unique
-  platform  String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(uuid())
+  token       String   @unique
+  platform    String?
+  // Best-effort device metadata sent by the app on registration so the admin
+  // panel can show a human-readable device list per user. All optional — old
+  // app builds only send token + platform.
+  deviceName  String? // e.g. "Farzad's iPhone"
+  deviceModel String? // e.g. "iPhone 13" / "SM-G991B"
+  osName      String? // "iOS" / "Android"
+  osVersion   String? // e.g. "16.4" / "13"
+  appVersion  String? // e.g. "1.2.0"
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([userId])
 }
@@ -390,11 +507,12 @@ model Store {
   rejectionReason String?
   reviewedAt      DateTime?
 
-  paymentStatus      PaymentStatus @default(PENDING)
-  paymentConfirmedAt DateTime?
-  // Monthly storefront fee: set (and pushed 30 days out) each time an admin
-  // confirms a payment (initial or renewal, see StoresService.confirmPayment
-  // / renew). Null until the very first payment is confirmed.
+  paymentStatus         PaymentStatus @default(PENDING)
+  paymentConfirmedAt    DateTime?
+  // Monthly storefront fee: set (and pushed out by StoreExpirySetting.
+  // expiryDays) each time an admin confirms a payment (initial or renewal,
+  // see StoresService.confirmPayment / renew). Null until the very first
+  // payment is confirmed. Auto-archived by StoreExpiryCron once past.
   subscriptionExpiresAt DateTime?
 
   categoryId String
@@ -410,8 +528,11 @@ model Store {
   paymentConfirmedById String?
   paymentConfirmedBy   User?   @relation("StorePaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
 
-  offers        StoreOffer[]
+  // The storefront's public grid — discounts posted under it via
+  // Advertisement.storeId. Those same ads stay in the ordinary تخفیف‌یاب
+  // feed and on the discovery map; the store only adds a second way in.
   advertisements Advertisement[]
+  views          StoreView[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -421,6 +542,7 @@ model Store {
   @@index([userId])
   @@index([approvalStatus])
   @@index([paymentStatus])
+  @@index([status, subscriptionExpiresAt])
 }
 
 model Job {
@@ -432,6 +554,14 @@ model Job {
   approvalStatus  ApprovalStatus @default(PENDING)
   rejectionReason String?
   reviewedAt      DateTime?
+
+  // Set unconditionally at creation from JobExpirySetting.expiryDays (unlike
+  // Advertisement, a Job has no real fee gate — see JobsService.
+  // confirmPayment comment — so the initial grant can't wait on payment
+  // confirmation). Extended by the same setting on renewal. Null means no
+  // expiry setting was active yet, so the job never auto-archives. Archived
+  // by JobExpiryCron once past.
+  expiresAt DateTime?
 
   manager      String?
   phone        String?
@@ -463,6 +593,8 @@ model Job {
   paymentConfirmedById String?
   paymentConfirmedBy   User?   @relation("JobPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
 
+  views JobView[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -471,6 +603,7 @@ model Job {
   @@index([userId])
   @@index([approvalStatus])
   @@index([paymentStatus])
+  @@index([status, expiresAt])
 }
 
 model Bookmark {
@@ -484,57 +617,15 @@ model Bookmark {
   @@unique([userId, advertisementId])
 }
 
-// A discount ad belonging to a Store (the "تخفیف‌یاب" flow) — same
-// moderation + payment shape as Advertisement/Job/Store.
-model StoreOffer {
-  id              String         @id @default(uuid())
-  title           String
-  description     String?
-  discountPercent Int?
-  originalPrice   Decimal?       @db.Decimal(14, 2)
-  images          String[]
-  contactInfo     String?
-  expiresAt       DateTime?
-  status          ListingStatus  @default(ACTIVE)
-  approvalStatus  ApprovalStatus @default(PENDING)
-  rejectionReason String?
-  reviewedAt      DateTime?
-
-  paymentStatus      PaymentStatus @default(PENDING)
-  paymentConfirmedAt DateTime?
-
-  storeId String
-  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  cityId  String
-  city    City   @relation(fields: [cityId], references: [id])
-  userId  String
-  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  reviewedById String?
-  reviewedBy   User?   @relation("StoreOfferReviewedBy", fields: [reviewedById], references: [id])
-
-  paymentConfirmedById String?
-  paymentConfirmedBy   User?   @relation("StoreOfferPaymentConfirmedBy", fields: [paymentConfirmedById], references: [id])
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([storeId])
-  @@index([cityId])
-  @@index([userId])
-  @@index([approvalStatus])
-  @@index([paymentStatus])
-}
-
 // A user's complaint about an advertisement ("گزارش مشکل آگهی").
 model Report {
-  id              String         @id @default(uuid())
-  category        ReportCategory
-  phone           String?
-  email           String?
-  description     String?
-  status          ReportStatus   @default(PENDING)
-  createdAt       DateTime       @default(now())
+  id          String         @id @default(uuid())
+  category    ReportCategory
+  phone       String?
+  email       String?
+  description String?
+  status      ReportStatus   @default(PENDING)
+  createdAt   DateTime       @default(now())
 
   advertisementId String
   advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
@@ -566,13 +657,13 @@ model Notification {
 // One conversation per (advertisement, buyer) pair; the seller is the ad's
 // owner. Real-time delivery via ChatGateway, history via REST.
 model Conversation {
-  id              String   @id @default(uuid())
+  id              String        @id @default(uuid())
   advertisementId String
   advertisement   Advertisement @relation(fields: [advertisementId], references: [id], onDelete: Cascade)
   buyerId         String
-  buyer           User     @relation("ConversationsAsBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  buyer           User          @relation("ConversationsAsBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
   sellerId        String
-  seller          User     @relation("ConversationsAsSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  seller          User          @relation("ConversationsAsSeller", fields: [sellerId], references: [id], onDelete: Cascade)
 
   messages      Message[]
   lastMessageAt DateTime  @default(now())
@@ -583,13 +674,19 @@ model Conversation {
   @@index([buyerId])
 }
 
+// A message carries text, a single image, or both — at least one of the two
+// (enforced in ChatService.sendMessage, since the chat's attach button sends an
+// image with no caption). text is nullable rather than '' so an image-only
+// message is distinguishable from an empty one. imageUrl is always a
+// `.../uploads/<file>` URL produced by POST /uploads, never an external host.
 model Message {
   id             String       @id @default(uuid())
   conversationId String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   senderId       String
   sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
-  text           String
+  text           String?
+  imageUrl       String?
   readAt         DateTime?
   createdAt      DateTime     @default(now())
 
@@ -618,6 +715,33 @@ model AttributeOption {
 // seed script re-syncs the lists. Lets clients cache the full option list
 // locally and only refetch when this has moved.
 model AttributeOptionVersion {
+  id      Int @id @default(1)
+  version Int @default(1)
+}
+
+// Global, app-wide editable content shown across the RN app — the "درباره ما"
+// and "تماس با ما" pages plus the contact/social links. A single row (id is
+// always "singleton"), NOT per-city (unlike SplashScreen). The admin panel
+// edits it; the app caches it locally and only refetches when
+// AppSettingVersion moves (see the RN app's AppSettingsSyncBridge), the exact
+// same scheme as Category/CategoryVersion. Empty fields mean "use the app's
+// bundled i18n default", so a fresh install shows sensible copy before an
+// admin ever edits anything.
+model AppSetting {
+  id          String   @id @default("singleton")
+  aboutText   String   @default("")
+  contactText String   @default("")
+  telegram    String   @default("")
+  instagram   String   @default("")
+  email       String   @default("")
+  phone       String   @default("")
+  updatedAt   DateTime @default(now()) @updatedAt
+}
+
+// Single-row counter (id is always 1), same pattern as CategoryVersion —
+// bumped whenever AppSetting is updated so clients only refetch the content
+// when it has actually changed.
+model AppSettingVersion {
   id      Int @id @default(1)
   version Int @default(1)
 }

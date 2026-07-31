@@ -12,8 +12,8 @@ export class DiscountAlertsService {
       orderBy: { createdAt: 'asc' },
     });
     return {
-      categoryIds: prefs.map(p => p.categoryId),
-      categories: prefs.map(p => p.category),
+      categoryIds: prefs.map((p) => p.categoryId),
+      categories: prefs.map((p) => p.category),
     };
   }
 
@@ -23,7 +23,9 @@ export class DiscountAlertsService {
     const unique = [...new Set(categoryIds)];
 
     if (unique.length === 0) {
-      await this.prisma.discountAlertPreference.deleteMany({ where: { userId } });
+      await this.prisma.discountAlertPreference.deleteMany({
+        where: { userId },
+      });
       return this.getMine(userId);
     }
 
@@ -40,7 +42,7 @@ export class DiscountAlertsService {
       this.prisma.discountAlertPreference.deleteMany({
         where: { userId, categoryId: { notIn: unique } },
       }),
-      ...unique.map(categoryId =>
+      ...unique.map((categoryId) =>
         this.prisma.discountAlertPreference.upsert({
           where: { userId_categoryId: { userId, categoryId } },
           create: { userId, categoryId },

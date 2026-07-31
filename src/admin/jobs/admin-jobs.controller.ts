@@ -5,6 +5,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { Role } from '../../generated/prisma/client';
 import { AdminFindJobsDto } from '../../jobs/dto/admin-find-jobs.dto';
+import { UpdateJobDto } from '../../jobs/dto/update-job.dto';
 import { JobsService } from '../../jobs/jobs.service';
 import { RejectListingDto } from '../dto/reject-listing.dto';
 
@@ -40,7 +41,26 @@ export class AdminJobsController {
   }
 
   @Patch(':id/confirm-payment')
-  confirmPayment(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+  confirmPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
     return this.jobsService.confirmPayment(user.id, id);
+  }
+
+  // Only a SUPER_ADMIN may directly edit a job posting's content fields
+  // (title, description, salary, manager/registerCode/phone/mobile/fax/
+  // address/telegram/instagram/email, banner, logo, lat/lng, categoryId,
+  // cityId — see UpdateJobDto) from the admin panel — overrides the
+  // class-level ADMIN|SUPER_ADMIN roles. Mirrors
+  // AdminAdvertisementsController.adminUpdate.
+  @Roles(Role.SUPER_ADMIN)
+  @Patch(':id')
+  adminUpdate(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateJobDto,
+  ) {
+    return this.jobsService.update(user.id, Role.SUPER_ADMIN, id, dto);
   }
 }

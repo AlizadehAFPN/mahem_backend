@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CategoryType } from '../generated/prisma/client';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -28,7 +32,9 @@ export class CategoriesService {
   // whenever a category is created/updated/deleted, so a client only
   // refetches the full tree when this number has actually moved.
   async getVersion() {
-    const row = await this.prisma.categoryVersion.findUnique({ where: { id: 1 } });
+    const row = await this.prisma.categoryVersion.findUnique({
+      where: { id: 1 },
+    });
     return { version: row?.version ?? 1 };
   }
 
@@ -40,7 +46,10 @@ export class CategoriesService {
   }
 
   async create(dto: CreateCategoryDto) {
-    await this.assertParentExists(dto.parentId, dto.type ?? CategoryType.GENERAL);
+    await this.assertParentExists(
+      dto.parentId,
+      dto.type ?? CategoryType.GENERAL,
+    );
     const [category] = await this.prisma.$transaction([
       this.prisma.category.create({ data: dto }),
       this.bumpVersion(),
@@ -76,7 +85,10 @@ export class CategoriesService {
   // and attaching a child to it would create a forbidden level 4. A parent
   // must also share the same type (GENERAL/JOB) as the category being
   // attached to it, so the two category trees never cross.
-  private async assertParentExists(parentId: string | undefined, type: CategoryType) {
+  private async assertParentExists(
+    parentId: string | undefined,
+    type: CategoryType,
+  ) {
     if (!parentId) {
       return;
     }
@@ -85,7 +97,9 @@ export class CategoriesService {
       include: { parent: true },
     });
     if (!parent) {
-      throw new BadRequestException('parentId does not reference an existing category');
+      throw new BadRequestException(
+        'parentId does not reference an existing category',
+      );
     }
     if (parent.parent?.parentId) {
       throw new BadRequestException(

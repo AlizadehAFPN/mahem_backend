@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
-  IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   IsUrl,
@@ -9,6 +9,12 @@ import {
   Length,
 } from 'class-validator';
 import { ListingStatus } from '../../generated/prisma/client';
+
+// ARCHIVED is intentionally excluded here: a store auto-archives via
+// StoreExpiryCron (see StoreExpirySetting) and can only come back to ACTIVE
+// through renew() + an admin's confirmPayment — never through this
+// owner-facing update route (see StoresService.assertNotArchivedStatusChange).
+const STORE_STATUSES = [ListingStatus.ACTIVE, ListingStatus.INACTIVE] as const;
 
 export class UpdateStoreDto {
   @ApiPropertyOptional({ example: 'Ali Electronics' })
@@ -63,8 +69,8 @@ export class UpdateStoreDto {
   @IsUUID()
   cityId?: string;
 
-  @ApiPropertyOptional({ enum: ListingStatus })
+  @ApiPropertyOptional({ enum: STORE_STATUSES })
   @IsOptional()
-  @IsEnum(ListingStatus)
+  @IsIn(STORE_STATUSES)
   status?: ListingStatus;
 }

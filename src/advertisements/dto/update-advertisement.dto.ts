@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsArray,
-  IsEnum,
+  IsIn,
   IsNumber,
   IsObject,
   IsOptional,
@@ -13,6 +13,14 @@ import {
   Min,
 } from 'class-validator';
 import { ListingStatus } from '../../generated/prisma/client';
+
+// ARCHIVED is intentionally excluded here: it's only ever set by the ad
+// expiry cron or a SUPER_ADMIN's dedicated /admin/advertisements/:id/archive
+// (or /expiry) endpoint, never through the owner-facing update route.
+const OWNER_SETTABLE_STATUSES = [
+  ListingStatus.ACTIVE,
+  ListingStatus.INACTIVE,
+] as const;
 
 export class UpdateAdvertisementDto {
   @ApiPropertyOptional({ example: 'iPhone 13 Pro, 256GB' })
@@ -78,8 +86,8 @@ export class UpdateAdvertisementDto {
   @IsUUID()
   cityId?: string;
 
-  @ApiPropertyOptional({ enum: ListingStatus })
+  @ApiPropertyOptional({ enum: OWNER_SETTABLE_STATUSES })
   @IsOptional()
-  @IsEnum(ListingStatus)
+  @IsIn(OWNER_SETTABLE_STATUSES)
   status?: ListingStatus;
 }

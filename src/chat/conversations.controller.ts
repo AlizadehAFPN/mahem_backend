@@ -26,8 +26,14 @@ export class ConversationsController {
   // advertisement. Real-time delivery happens over the Socket.IO gateway
   // (see ChatGateway) — this just establishes/returns the thread.
   @Post()
-  create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateConversationDto) {
-    return this.chatService.getOrCreateConversation(user.id, dto.advertisementId);
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateConversationDto,
+  ) {
+    return this.chatService.getOrCreateConversation(
+      user.id,
+      dto.advertisementId,
+    );
   }
 
   @Get()
@@ -35,6 +41,8 @@ export class ConversationsController {
     return this.chatService.listMine(user.id);
   }
 
+  // Declared before the bare `:id` route below only for readability — Nest
+  // matches in declaration order, so the more specific path has to come first.
   @Get(':id/messages')
   listMessages(
     @CurrentUser() user: AuthenticatedUser,
@@ -42,6 +50,14 @@ export class ConversationsController {
     @Query() query: FindMessagesDto,
   ) {
     return this.chatService.listMessages(user.id, id, query.page, query.limit);
+  }
+
+  // Thread metadata (ad title + counterparty) for a chat opened by id alone,
+  // e.g. from a chat notification — unlike POST above there's no ad id to
+  // get-or-create from, and unlike GET / it doesn't need the whole list.
+  @Get(':id')
+  findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.chatService.findOneForUser(user.id, id);
   }
 
   @HttpCode(HttpStatus.NO_CONTENT)

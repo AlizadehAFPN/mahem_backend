@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 
@@ -34,7 +38,9 @@ export class UsersService {
         where: { id: dto.cityId },
       });
       if (!city) {
-        throw new BadRequestException('cityId does not reference an existing city');
+        throw new BadRequestException(
+          'cityId does not reference an existing city',
+        );
       }
     }
 

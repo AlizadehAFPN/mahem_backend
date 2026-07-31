@@ -28,11 +28,16 @@ export class AttributeOptionsService {
       by: ['groupKey'],
       _count: { _all: true },
     });
-    return rows.map(row => ({ groupKey: row.groupKey, count: row._count._all }));
+    return rows.map((row) => ({
+      groupKey: row.groupKey,
+      count: row._count._all,
+    }));
   }
 
   async findOne(id: string) {
-    const option = await this.prisma.attributeOption.findUnique({ where: { id } });
+    const option = await this.prisma.attributeOption.findUnique({
+      where: { id },
+    });
     if (!option) {
       throw new NotFoundException('Attribute option not found');
     }
@@ -43,7 +48,9 @@ export class AttributeOptionsService {
   // (see the RN app's AttributeOptionsSyncBridge) — bumped by bumpVersion()
   // whenever an option is created/updated/deleted.
   async getVersion() {
-    const row = await this.prisma.attributeOptionVersion.findUnique({ where: { id: 1 } });
+    const row = await this.prisma.attributeOptionVersion.findUnique({
+      where: { id: 1 },
+    });
     return { version: row?.version ?? 1 };
   }
 

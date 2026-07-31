@@ -17,7 +17,11 @@ export class AdminConversationsController {
 
   @Get()
   findAll(@Query() query: FindConversationsDto) {
-    return this.chatService.adminListAll(query.advertisementId, query.page, query.limit);
+    return this.chatService.adminListAll(
+      query.advertisementId,
+      query.page,
+      query.limit,
+    );
   }
 
   @Get(':id')

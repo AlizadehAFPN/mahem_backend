@@ -67,4 +67,9 @@ export class JobsController {
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.jobsService.remove(user.id, user.role, id);
   }
+
+  @Post(':id/renew')
+  renew(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.jobsService.renew(user.id, user.role, id);
+  }
 }

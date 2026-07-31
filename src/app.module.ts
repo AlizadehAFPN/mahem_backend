@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AdvertisementsModule } from './advertisements/advertisements.module';
 import { AdminModule } from './admin/admin.module';
+import { AppSettingsModule } from './app-settings/app-settings.module';
 import { AttributeOptionsModule } from './attribute-options/attribute-options.module';
 import { AuthModule } from './auth/auth.module';
 import { BannersModule } from './banners/banners.module';
@@ -20,7 +22,6 @@ import { PrismaModule } from './prisma/prisma.module';
 import { PushModule } from './push/push.module';
 import { ReportsModule } from './reports/reports.module';
 import { SplashScreensModule } from './splash-screens/splash-screens.module';
-import { StoreOffersModule } from './store-offers/store-offers.module';
 import { StoresModule } from './stores/stores.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
@@ -32,6 +33,7 @@ import { UsersModule } from './users/users.module';
       load: [configuration],
       validate,
     }),
+    ScheduleModule.forRoot(),
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -40,11 +42,11 @@ import { UsersModule } from './users/users.module';
     AttributeOptionsModule,
     BannersModule,
     SplashScreensModule,
+    AppSettingsModule,
     UploadsModule,
     AdvertisementsModule,
     StoresModule,
     JobsModule,
-    StoreOffersModule,
     ReportsModule,
     NotificationsModule,
     ChatModule,

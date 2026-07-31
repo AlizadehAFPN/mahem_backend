@@ -31,7 +31,7 @@ export class UpdateCategoryDto {
 
   @ApiPropertyOptional({
     example: '#E53935',
-    description: 'Hex color for this category\'s map pins (#RGB or #RRGGBB).',
+    description: "Hex color for this category's map pins (#RGB or #RRGGBB).",
   })
   @IsOptional()
   @IsString()

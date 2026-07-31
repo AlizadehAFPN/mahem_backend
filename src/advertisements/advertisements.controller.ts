@@ -53,10 +53,7 @@ export class AdvertisementsController {
   @Public()
   @UseGuards(OptionalJwtAccessGuard)
   @Get(':id')
-  findOne(
-    @Param('id') id: string,
-    @CurrentUser() user?: AuthenticatedUser,
-  ) {
+  findOne(@Param('id') id: string, @CurrentUser() user?: AuthenticatedUser) {
     return this.advertisementsService.findOne(id, user);
   }
 
@@ -91,5 +88,10 @@ export class AdvertisementsController {
   @Delete(':id')
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.advertisementsService.remove(user.id, user.role, id);
+  }
+
+  @Post(':id/renew')
+  renew(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.advertisementsService.renew(user.id, user.role, id);
   }
 }

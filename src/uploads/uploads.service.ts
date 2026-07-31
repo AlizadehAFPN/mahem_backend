@@ -24,6 +24,20 @@ export class UploadsService {
     return { url: `${this.appConfig.publicUrl}/uploads/${filename}` };
   }
 
+  // Whether a client-supplied image value is one of our own uploads, i.e. it
+  // was produced by uploadFile() above. Callers that accept an image URL from
+  // the client rather than the file itself (chat messages, which upload over
+  // REST and then send the URL over the socket) use this so a user cannot turn
+  // a message into a hotlink to an arbitrary third-party host.
+  isManagedUploadUrl(url: string): boolean {
+    const prefix = `${this.appConfig.publicUrl}/uploads/`;
+    if (!url.startsWith(prefix)) return false;
+    // Nothing but a plain filename may follow the prefix — no traversal, no
+    // nested path, no query string.
+    const name = url.slice(prefix.length);
+    return name.length > 0 && /^[A-Za-z0-9._-]+$/.test(name) && name !== '..';
+  }
+
   // Maps a stored image value (a full `.../uploads/<file>` URL, or a bare
   // filename) to the file on disk, guarding against path traversal by only
   // ever using the basename. Returns null for values that don't point at an

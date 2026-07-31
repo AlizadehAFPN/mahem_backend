@@ -8,7 +8,6 @@ import {
   Param,
   Patch,
   Post,
-  Query,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Public } from '../auth/decorators/public.decorator';
@@ -23,10 +22,22 @@ import { SplashScreensService } from './splash-screens.service';
 export class SplashScreensController {
   constructor(private readonly splashScreensService: SplashScreensService) {}
 
+  // Every city's splash at once. The app caches the whole set and refreshes
+  // it only when `version` below has moved, the same scheme as
+  // /cities + /cities/version — see SplashScreensService.findAllPublic for
+  // why it can't be a per-city lookup.
   @Public()
   @Get()
-  findByCity(@Query('cityId') cityId: string) {
-    return this.splashScreensService.findByCity(cityId);
+  findAllPublic() {
+    return this.splashScreensService.findAllPublic();
+  }
+
+  // Declared before ':id'-shaped routes would be — 'version' must not be
+  // swallowed as an id.
+  @Public()
+  @Get('version')
+  getVersion() {
+    return this.splashScreensService.getVersion();
   }
 
   @Roles(Role.ADMIN, Role.SUPER_ADMIN)

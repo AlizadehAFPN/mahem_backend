@@ -22,7 +22,9 @@ import { UpdateAttributeOptionDto } from './dto/update-attribute-option.dto';
 @ApiTags('attribute-options')
 @Controller('attribute-options')
 export class AttributeOptionsController {
-  constructor(private readonly attributeOptionsService: AttributeOptionsService) {}
+  constructor(
+    private readonly attributeOptionsService: AttributeOptionsService,
+  ) {}
 
   @Public()
   @Get()

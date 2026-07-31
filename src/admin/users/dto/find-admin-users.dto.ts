@@ -4,7 +4,9 @@ import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { Role } from '../../../generated/prisma/client';
 
 export class FindAdminUsersDto {
-  @ApiPropertyOptional({ description: 'Matches against mobile number or username' })
+  @ApiPropertyOptional({
+    description: 'Matches against mobile number or username',
+  })
   @IsOptional()
   @IsString()
   search?: string;

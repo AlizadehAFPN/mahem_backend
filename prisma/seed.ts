@@ -7,38 +7,41 @@ const prisma = new PrismaClient({
 
 // Source of truth: /Users/wallex/mahem/src/utiles/cities.ts — this app only
 // serves Golestan province, so these 30 towns are the complete, exact list
-// (no other cities should exist).
-const cityNames = [
-  'گرگان',
-  'جلین',
-  'بندرگز',
-  'نوکنده',
-  'کردکوی',
-  'بندرترکمن',
-  'فراغی',
-  'علی اباد',
-  'مزرعه',
-  'سنگدوین',
-  'فاضل آباد',
-  'سرخنکلاته',
-  'قرق',
-  'اینچه برون',
-  'گنبدکاووس',
-  'مینودشت',
-  'انبارآلوم',
-  'آق قلا',
-  'کلاله',
-  'نوده خاندوز',
-  'آزادشهر',
-  'نگین شهر',
-  'خان ببین',
-  'رامیان',
-  'دلند',
-  'تاتارعلیا',
-  'مراوه',
-  'گمیش تپه',
-  'سیمین شهر',
-  'گالیکش',
+// (no other cities should exist). Coordinates are each town's center
+// (verified against Wikipedia/geonames) — used to open the تخفیف‌یاب map
+// directly on the user's city instead of a hardcoded default (see
+// DiscountMapScreen in the RN app).
+const cities: {name: string; lat: number; lng: number}[] = [
+  {name: 'گرگان', lat: 36.8417, lng: 54.4436},
+  {name: 'جلین', lat: 36.85361, lng: 54.53389},
+  {name: 'بندرگز', lat: 36.77389, lng: 53.94806},
+  {name: 'نوکنده', lat: 36.73778, lng: 53.90917},
+  {name: 'کردکوی', lat: 36.79194, lng: 54.11333},
+  {name: 'بندرترکمن', lat: 36.90139, lng: 54.07361},
+  {name: 'فراغی', lat: 37.52833, lng: 55.59417},
+  {name: 'علی اباد', lat: 36.9075, lng: 54.86667},
+  {name: 'مزرعه', lat: 36.95306, lng: 54.85889},
+  {name: 'سنگدوین', lat: 36.9975, lng: 54.85639},
+  {name: 'فاضل آباد', lat: 36.89833, lng: 54.75083},
+  {name: 'سرخنکلاته', lat: 36.89139, lng: 54.56889},
+  {name: 'قرق', lat: 36.89, lng: 54.71222},
+  {name: 'اینچه برون', lat: 37.45444, lng: 54.71778},
+  {name: 'گنبدکاووس', lat: 37.24361, lng: 55.16583},
+  {name: 'مینودشت', lat: 37.23056, lng: 55.37361},
+  {name: 'انبارآلوم', lat: 37.13306, lng: 54.62111},
+  {name: 'آق قلا', lat: 37.01389, lng: 54.45694},
+  {name: 'کلاله', lat: 37.37889, lng: 55.48889},
+  {name: 'نوده خاندوز', lat: 37.07639, lng: 55.26333},
+  {name: 'آزادشهر', lat: 37.08694, lng: 55.17417},
+  {name: 'نگین شهر', lat: 37.13833, lng: 55.16361},
+  {name: 'خان ببین', lat: 37.00972, lng: 54.98583},
+  {name: 'رامیان', lat: 37.01472, lng: 55.14056},
+  {name: 'دلند', lat: 37.034008, lng: 55.04071},
+  {name: 'تاتارعلیا', lat: 37.11056, lng: 55.04667},
+  {name: 'مراوه', lat: 37.90306, lng: 55.95667},
+  {name: 'گمیش تپه', lat: 37.07, lng: 54.07694},
+  {name: 'سیمین شهر', lat: 37.01139, lng: 54.23167},
+  {name: 'گالیکش', lat: 37.27278, lng: 55.43278},
 ];
 
 interface CategoryNode {
@@ -97,7 +100,12 @@ const adCategoryTree: CategoryNode[] = [
       { title: 'سایر' },
     ],
   },
-  { title: 'تخفیف یاب', adFeeToman: 7000, subCategories: offerCategories },
+  // Free to post, with or without a storefront — the Figma "ثبت آگهی-
+  // تخفیف یاب" frame says "ثبت رایگان آگهی" and the discount feed is meant
+  // to fill up, so no adFeeToman here. (The store-owner fee waiver in
+  // AdvertisementsService.create still stands in case a fee is ever put
+  // back on this root from the admin panel.)
+  { title: 'تخفیف یاب', subCategories: offerCategories },
   {
     title: 'املاک',
     subCategories: [
@@ -504,12 +512,12 @@ async function main() {
   // any id a client had already cached (e.g. the RN app persists the user's
   // selected cityId via redux-persist — a reseed made that id point at
   // nothing, and city-scoped queries like banners/ads went silently empty).
-  for (const name of cityNames) {
+  for (const { name, lat, lng } of cities) {
     const slug = slugify(name);
     await prisma.city.upsert({
       where: { slug },
-      update: { name },
-      create: { name, slug },
+      update: { name, lat, lng },
+      create: { name, slug, lat, lng },
     });
   }
 
@@ -535,7 +543,7 @@ async function main() {
   }
 
   console.log(
-    `Seeded ${cityNames.length} cities, ${countTree(adCategoryTree)} general categories (up to 3 levels), ${businessCategoryNames.length} business/job categories.`,
+    `Seeded ${cities.length} cities, ${countTree(adCategoryTree)} general categories (up to 3 levels), ${businessCategoryNames.length} business/job categories.`,
   );
 
   // Re-running this seed is one of the two ways the category tree changes

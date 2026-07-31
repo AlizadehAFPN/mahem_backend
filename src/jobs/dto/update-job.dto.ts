@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
-  IsEnum,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -12,6 +12,12 @@ import {
   Min,
 } from 'class-validator';
 import { ListingStatus } from '../../generated/prisma/client';
+
+// ARCHIVED is intentionally excluded here: a job posting auto-archives via
+// JobExpiryCron (see JobExpirySetting) and can only come back to ACTIVE
+// through renew() + an admin's confirmPayment — never through this
+// owner-facing update route (see JobsService.assertNotArchivedStatusChange).
+const JOB_STATUSES = [ListingStatus.ACTIVE, ListingStatus.INACTIVE] as const;
 
 export class UpdateJobDto {
   @ApiPropertyOptional({ example: 'Senior Backend Developer' })
@@ -111,8 +117,8 @@ export class UpdateJobDto {
   @IsUUID()
   cityId?: string;
 
-  @ApiPropertyOptional({ enum: ListingStatus })
+  @ApiPropertyOptional({ enum: JOB_STATUSES })
   @IsOptional()
-  @IsEnum(ListingStatus)
+  @IsIn(JOB_STATUSES)
   status?: ListingStatus;
 }
